@@ -46,11 +46,20 @@ namespace Euclid::CDK {
      * @par
      * A separate struct rather than one built on PageOptions, so that a caller can keep writing
      * @code {.prefix = "j", .pageSize = 25} @endcode - a designated initializer cannot name a field
-     * a base class holds. The listings that page messages take PageOptions, because the server has
-     * nothing to match a message against.
+     * a base class holds. ENS's message listing takes PageOptions, because the server has nothing
+     * to match a topic's message against; EQS's matches a message's body, and takes this.
      */
     struct EUCLID_CDK_API ListOptions {
         std::string prefix;
+
+        /**
+         * @brief How prefix is matched: "prefix", "endsWith", "contains" or "regex". Empty is
+         * "prefix", and every type but "regex" takes prefix literally - a "." in a file name means
+         * a dot. An expression the server cannot compile is refused with a 400 rather than answered
+         * with an empty page that would read as "nothing matched".
+         */
+        std::string matchType;
+
         long pageSize{10};
         long pageIndex{0};
         std::string sortColumn;
@@ -69,7 +78,8 @@ namespace Euclid::CDK {
     EUCLID_CDK_API boost::json::object PagePayload(const PageOptions &options, const std::string &defaultSortColumn);
 
     /**
-     * @brief The same, plus the prefix a listing is narrowed by.
+     * @brief The same, plus the prefix a listing is narrowed by and how it is matched. matchType is
+     * sent only when one was given, so a caller who never names one sends what it always sent.
      */
     [[nodiscard]]
     EUCLID_CDK_API boost::json::object ListPayload(const ListOptions &options, const std::string &defaultSortColumn);

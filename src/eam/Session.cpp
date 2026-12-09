@@ -132,6 +132,12 @@ namespace Euclid::CDK::EAM {
         return ToUser(Json::Child(Call("change-userid", payload), "user"));
     }
 
+    CopyUserResult Session::CopyUser(const std::string &userId, const std::string &newUserId, const std::string &password,
+                                     const std::string &email) const {
+        const boost::json::object payload{{"userId", userId}, {"newUserId", newUserId}, {"password", password}, {"email", email}};
+        return ToCopyUserResult(Call("copy-user", payload));
+    }
+
     // -- namespace scoping ----------------------------------------------------------------------
 
     void Session::ChangeNamespace(const std::string &nameSpace) {
@@ -162,6 +168,11 @@ namespace Euclid::CDK::EAM {
 
     UserGroup Session::CreateUserGroup(const std::string &name, const std::string &description) const {
         return ToUserGroup(Json::Child(Call("create-user-group", {{"name", name}, {"description", description}}), "userGroup"));
+    }
+
+    CopyUserGroupResult Session::CopyUserGroup(const std::string &nameOrErn, const std::string &newName) const {
+        // "name" takes either: the server looks the group up the way GetUserGroup() does.
+        return ToCopyUserGroupResult(Call("copy-user-group", {{"name", nameOrErn}, {"newName", newName}}));
     }
 
     Page<UserGroup> Session::ListUserGroups(const ListOptions &options) const {

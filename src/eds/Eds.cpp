@@ -17,6 +17,20 @@ namespace Euclid::CDK::EDS {
         return ToZone(Call("create-zone", payload));
     }
 
+    Zone Eds::UpdateZone(const std::string &name, const UpdateZoneOptions &changes) const {
+
+        if (!changes.ttl.has_value() && !changes.description.has_value()) {
+            throw EuclidError("nothing to change - set a ttl, a description or both");
+        }
+
+        boost::json::object payload{{"name", name}};
+        // Each only when set: the server changes what the request carries, and an empty
+        // description is a description - it clears the old one.
+        if (changes.ttl.has_value()) payload["ttl"] = *changes.ttl;
+        if (changes.description.has_value()) payload["description"] = *changes.description;
+        return ToZone(Call("update-zone", payload));
+    }
+
     Zone Eds::GetZone(const std::string &name) const {
         return ToZone(Call("get-zone", {{"name", name}}));
     }
@@ -62,6 +76,32 @@ namespace Euclid::CDK::EDS {
                 {"values", array},
         };
         return ToRecord(Call("put-record", payload));
+    }
+
+    Record Eds::UpdateRecord(const std::string &zone, const std::string &name, const std::string_view type,
+                             const UpdateRecordOptions &changes) const {
+
+        if (!changes.ttl.has_value() && changes.addValues.empty() && changes.removeValues.empty()) {
+            throw EuclidError("nothing to change - set a ttl, values to add, values to remove, or a combination");
+        }
+
+        const auto arrayOf = [](const std::vector<std::string> &values) {
+            boost::json::array array;
+            for (const auto &value: values) array.emplace_back(value);
+            return array;
+        };
+
+        boost::json::object payload{
+                {"zone", zone},
+                {"name", name},
+                {"type", type},
+                {"addValues", arrayOf(changes.addValues)},
+                {"removeValues", arrayOf(changes.removeValues)},
+        };
+        // Only when set: the server applies a ttl the request carries, and 0 is a TTL - the zone's -
+        // rather than "unchanged".
+        if (changes.ttl.has_value()) payload["ttl"] = *changes.ttl;
+        return ToRecord(Call("update-record", payload));
     }
 
     Page<Record> Eds::ListRecords(const std::string &zone, const ListRecordsOptions &options) const {

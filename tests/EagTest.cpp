@@ -259,19 +259,66 @@ BOOST_AUTO_TEST_SUITE(EagRouteTest)
         BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "update-route");
     }
 
-    BOOST_AUTO_TEST_CASE(ListsRoutesUnderAPathPrefix) {
+    BOOST_AUTO_TEST_CASE(ListsRoutesByTheirId) {
         const auto listed = boost::json::serialize(boost::json::object{
                 {"routes", boost::json::array{route(), route("UPLOAD")}}});
         const EagClient client(Test::Answering(listed));
 
-        const auto routes = client.eag.ListRoutes("/ord");
+        const auto routes = client.eag.ListRoutes("ord");
 
         BOOST_REQUIRE(routes.size() == 2U);
         BOOST_TEST(routes[0].applicationId == "order-service");
         BOOST_TEST(routes[1].IsUpload());
-        // A path prefix rather than a routeId, and the field is "prefix" on the wire.
-        BOOST_TEST(lastBody(client.gateway).at("prefix").as_string() == "/ord");
+        BOOST_TEST(lastBody(client.gateway).at("prefix").as_string() == "ord");
+        // Not named, so not sent: a server older than matchType reads the request it always read.
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("matchType"));
         BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "list-routes");
+    }
+
+    BOOST_AUTO_TEST_CASE(ListsRoutesWhoseIdMatchesAnExpression) {
+        const EagClient client(Test::Answering(R"({"routes": []})"));
+
+        std::ignore = client.eag.ListRoutes("-v[0-9]+$", "regex");
+
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "regex");
+    }
+
+    // A copy names what it changes and nothing else, exactly as an update does.
+    BOOST_AUTO_TEST_CASE(CopiesARouteChangingOnlyWhatItNames) {
+        const EagClient client(Test::Answering(boost::json::serialize(route())));
+
+        std::ignore = client.eag.CopyRoute("orders", "orders-v2", {.path = "/orders/v2"});
+
+        const auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "copy-route");
+        BOOST_TEST(body.at("routeId").as_string() == "orders");
+        BOOST_TEST(body.at("newRouteId").as_string() == "orders-v2");
+        BOOST_TEST(body.at("path").as_string() == "/orders/v2");
+        BOOST_TEST(!body.contains("methods"));
+        BOOST_TEST(!body.contains("active"));
+    }
+
+    // Keeping the source's ID is how a route is copied into another namespace - and it is kept by
+    // leaving the field out, since the server would take an empty one as the ID.
+    BOOST_AUTO_TEST_CASE(CopiesARouteIntoAnotherNamespaceUnderItsOwnId) {
+        const EagClient client(Test::Answering(boost::json::serialize(route())));
+
+        std::ignore = client.eag.CopyRoute("orders", "", {.nameSpace = "staging"});
+
+        const auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(!body.contains("newRouteId"));
+        BOOST_TEST(body.at("namespace").as_string() == "staging");
+    }
+
+    BOOST_AUTO_TEST_CASE(RenamesARoute) {
+        const EagClient client(Test::Answering(boost::json::serialize(route())));
+
+        std::ignore = client.eag.RenameRoute("orders", "order-intake");
+
+        const auto body = lastBody(client.gateway);
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "rename-route");
+        BOOST_TEST(body.at("routeId").as_string() == "orders");
+        BOOST_TEST(body.at("newRouteId").as_string() == "order-intake");
     }
 
     // One route is described exactly as a listing describes each of its own, so that a field added

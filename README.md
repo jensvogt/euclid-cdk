@@ -168,6 +168,13 @@ paging — they aren't stored, so there is no page to put them on — which is w
 smaller than the number of items. And `DeleteRole()` is refused while the role is still granted,
 rather than cascading and leaving grants that quietly do nothing.
 
+`CopyUser()` and `CopyUserGroup()` make a new user or group that stands where an existing one
+stands — every grant and every group membership, or every member and every grant — in one call
+rather than a register and a grant at a time. What identifies the original does not come along: a
+copied user brings their own id, password and email (an email is unique, so the original's cannot be
+shared) and none of the access keys or sessions, and a copy of the administrators group makes nobody
+an administrator, because that is membership of the group called that.
+
 `ChangePassword()` is two operations under one name, and which one it is depends on the user it names
 rather than on what it sends: your own needs the old password, somebody else's needs administrator
 rights. A wrong old password answers `403` and not `401`, deliberately — every euclid client reads
@@ -193,6 +200,21 @@ with the decrypted value, so asking it this question would mean holding permissi
 password* rather than to know the name is taken, decrypting it, carrying the plaintext back over the
 wire, and leaving an audit entry indistinguishable from somebody actually reading it. None of that is
 part of the question.
+
+### Narrowing a listing
+
+Every listing that takes `ListOptions` narrows by `prefix`, and `matchType` says how that text is
+matched — `"prefix"` (the default), `"endsWith"`, `"contains"` or `"regex"`:
+
+```cpp
+esm.ListObjects(bucketErn, {.prefix = ".xml", .matchType = "endsWith"});
+session.ListUsers({.prefix = "^j(ens|ill)$", .matchType = "regex"});
+```
+
+Every type but `"regex"` takes the text literally, so the `.` in a file name is a dot rather than any
+character. An expression the server cannot compile is refused with a `400` rather than answered with
+an empty page, which would read as "nothing matched". `matchType` is sent only when one is named, so
+code written before it existed sends exactly what it always sent.
 
 ### Storage
 
@@ -257,6 +279,13 @@ restore that expires while something is still reading looks exactly like the obj
 `ArchiveObject()` needs no rule; it is what an operator does to something they know is not wanted
 online.
 
+`CopyBucket()` makes a new bucket configured like an existing one — encryption key, versioning,
+lifecycle rules, priority, tags — and answers as soon as the bucket exists; the objects follow in the
+background as a job any instance can resume, and `GetCopyJob()` says how far it has got. Versions
+and archived objects are not copied, and a key already in the target is never overwritten.
+`DeleteBucketIfEmpty()` is the delete an automated caller usually means: a `409`, and the bucket
+untouched, if anything is in it — including an object that lands while the delete is under way.
+
 `StopBucket()` holds the bucket's **events** and leaves the objects alone — it is not a way to make a
 bucket read-only. Everything held goes out when it starts, so a bucket stopped for an hour delivers
 an hour of events at once.
@@ -293,6 +322,12 @@ takes longer than the gateway will wait, so the caller gets a timeout while the 
 regardless. Ask for the background on anything big — `PurgeQueueResult::background` says which of
 the two happened, and the count beside it is what was on the queue when the request was accepted,
 which is the only count anybody can be given.
+
+`ListMessages()` reads a queue without leasing anything, and narrows by the message **body** — there
+being nothing else of a message to search by — through the same `prefix` and `matchType` every other
+listing takes: `{.prefix = "order-42", .matchType = "contains"}`. `DeleteQueueIfEmpty()` refuses with
+a `409` while messages are on the queue *or* events are still on their way to becoming messages,
+since deleting the queue would discard those as surely as the messages.
 
 `waitTime` is a long poll the **server** holds open, so an idle queue costs one request for the
 whole window rather than one per tick, and a message arrives the instant it is sent. With no wait
@@ -384,7 +419,17 @@ and written back grow two attributes it never had.
 `GetItem()` throws on a miss and `FindItem()` answers an empty `std::optional` instead; only a 404
 becomes empty, since a refusal or a malformed key does not mean "not there". `Query()` addresses a
 partition, which is what EKV is for; `Scan()` reads the table, which is for an export rather than a
-lookup.
+lookup — or for the questions that name no partition. `ScanOptions` narrows by when an item was last
+written and by one attribute compared the way `Query()` compares a sort key, and orders by key or by
+modification time:
+
+```cpp
+ekv.Scan("sessions", {.modifiedFrom = "2026-12-04T00:00:00Z",
+                      .attributeName = "host", .attributeOperator = std::string(EKV::SortEq), .attributeValue = "laptop"});
+```
+
+That still reads every item to decide, so it saves the transfer rather than the work, and
+`ScanResult::total` stays the table's count rather than the matches'.
 
 ### Secrets
 
@@ -554,7 +599,12 @@ order.
 One action per module route, deliberately: a route for `/euclid` that passed its remaining segments
 through as actions would publish every action the module has, including the ones that delete users.
 
-`UpdateRoute()` takes `std::optional` fields, and `SetRouteActive()` is how something exposed by
+`UpdateRoute()` takes `std::optional` fields. `CopyRoute()` takes the same ones, for a route that
+differs from an existing one in a setting or two — the same path in another namespace, another method
+on the same backend — and holds the copy to the rules an update is held to. `RenameRoute()` changes a
+route's ID and ERN in one write, and is refused for a route an application's `euclid/` folder
+declares, which has to be renamed there. `ListRoutes()` narrows by **routeId** — a path until euclid
+2.4.8 — with the same `matchType` every other listing takes. `SetRouteActive()` is how something exposed by
 mistake is withdrawn in a hurry and put back knowing it returns exactly as it was — an inactive route
 still holds its path, so nothing else can claim it meanwhile. `ListListeners()` reports the ports
 themselves: they are written in the installation's configuration rather than created here, so what it
@@ -753,8 +803,11 @@ const auto answer = eds.GetAnswer("www.example.com", EDS::TypeA);
 
 A record is a **set**, which is what DNS actually stores: three addresses for one name are one `A`
 set with three values, not three records. `PutRecord()` replaces the whole set and `DeleteRecord()`
-removes all of it, so adding one value means reading the set, appending to `Record::values` and
-putting it back. An empty `values` is refused before it travels, rather than read as a deletion.
+removes all of it. `UpdateRecord()` changes part of a set — its TTL, values taken out, values added,
+removals first so one call can swap an address — without resending the rest, and refuses to leave a
+set empty. An empty `values` on `PutRecord()` is refused before it travels, rather than read as a
+deletion. `UpdateZone()` changes a zone's TTL or description; only what is set is sent, so an empty
+description clears the old one rather than being taken as "unchanged".
 
 Names may be relative to the zone (`"www"`), absolute (`"www.example.com."`), or `"@"` for the apex;
 a name outside the zone is refused rather than quietly moved into it. Values are in presentation

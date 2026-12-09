@@ -448,8 +448,43 @@ BOOST_AUTO_TEST_SUITE(EqsMessageTest)
         BOOST_TEST(body.at("queueErn").as_string() == kQueue);
         BOOST_TEST(body.at("pageSize").as_int64() == 5);
         BOOST_TEST(body.at("sortColumn").as_string() == "created");
-        // The server has nothing to match a message against, so no prefix travels.
-        BOOST_TEST(!body.contains("prefix"));
+        // Nothing to match, so every message - and no matchType, which an empty one would only
+        // spell out the default of.
+        BOOST_TEST(body.at("prefix").as_string() == "");
+        BOOST_TEST(!body.contains("matchType"));
+    }
+
+    // The server searches a message's body, there being nothing else of one to search by, and
+    // calls the text "prefix" like every other listing so a client builds them alike.
+    BOOST_AUTO_TEST_CASE(ListsOnlyTheMessagesWhoseBodyMatches) {
+        const EqsClient client(Test::Answering(messagesResponse()));
+
+        std::ignore = client.eqs.ListMessages(kQueue, {.prefix = "order-42", .matchType = "contains"});
+
+        const auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("prefix").as_string() == "order-42");
+        BOOST_TEST(body.at("matchType").as_string() == "contains");
+    }
+
+    BOOST_AUTO_TEST_CASE(ListsQueuesByRegex) {
+        const EqsClient client(Test::Answering(R"({"queues": [], "total": 0})"));
+
+        std::ignore = client.eqs.ListQueues({.prefix = "^orders-[0-9]+$", .matchType = "regex"});
+
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "regex");
+    }
+
+    // An automated caller means "only if nothing is using it"; the server decides what that is.
+    BOOST_AUTO_TEST_CASE(DeletesAQueueOnlyIfItIsEmpty) {
+        const EqsClient client(Test::Answering("{}"));
+
+        client.eqs.DeleteQueueIfEmpty(kQueue);
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "delete-queue");
+        BOOST_TEST(lastBody(client.gateway).at("ifEmpty").as_bool());
+
+        // And the plain delete does not ask, so it is not refused.
+        client.eqs.DeleteQueue(kQueue);
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("ifEmpty"));
     }
 
     BOOST_AUTO_TEST_CASE(DrainsAQueueInBatches) {

@@ -133,4 +133,22 @@ namespace Euclid::CDK::EAM {
         };
     }
 
+    CopyUserResult ToCopyUserResult(const boost::json::value &value) {
+        return {
+                .user = ToUser(Json::Child(value, "user")),
+                .copiedFrom = Json::Text(value, "copiedFrom"),
+                .grants = Json::Number(value, "grants"),
+                .groups = Json::Number(value, "groups"),
+        };
+    }
+
+    CopyUserGroupResult ToCopyUserGroupResult(const boost::json::value &value) {
+        return {
+                .userGroup = ToUserGroup(Json::Child(value, "userGroup")),
+                .copiedFrom = Json::Text(value, "copiedFrom"),
+                .members = Json::Number(value, "members"),
+                .grants = Json::Number(value, "grants"),
+        };
+    }
+
 }// namespace Euclid::CDK::EAM

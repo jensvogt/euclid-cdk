@@ -121,6 +121,18 @@ BOOST_AUTO_TEST_SUITE(EnsTopicTest)
         const auto body = lastBody(client.gateway);
         BOOST_TEST(body.at("prefix").as_string() == "order");
         BOOST_TEST(body.at("sortColumn").as_string() == "name");
+        // Not named, so not sent: the server's default is "prefix" either way.
+        BOOST_TEST(!body.as_object().contains("matchType"));
+    }
+
+    BOOST_AUTO_TEST_CASE(ListsTopicsEndingInAName) {
+        const EnsClient client(Test::Answering(R"({"topics": [], "total": 0})"));
+
+        std::ignore = client.ens.ListTopics({.prefix = "-events", .matchType = "endsWith"});
+
+        const auto body = lastBody(client.gateway);
+        BOOST_TEST(body.at("prefix").as_string() == "-events");
+        BOOST_TEST(body.at("matchType").as_string() == "endsWith");
     }
 
     BOOST_AUTO_TEST_CASE(AnswersWithTheErnAndTheMetadata) {
