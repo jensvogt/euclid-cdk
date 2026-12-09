@@ -417,6 +417,39 @@ namespace Euclid::CDK::EAG {
         Route UpdateRoute(const std::string &routeId, const UpdateRouteOptions &options = {}) const;
 
         /**
+         * @brief Makes a new route from an existing one: everything the source has, with what
+         * changes names changed exactly as UpdateRoute() would change them.
+         *
+         * @par
+         * For a route that differs from another in one or two settings - the same path in another
+         * namespace, another method on the same backend - without restating the rest, and without
+         * mistyping one of them on the way. The copy is judged by the same rules an update is, so
+         * a copy that only renames is refused for colliding with its own source's path and
+         * methods: change the path, the methods or the namespace along with it.
+         *
+         * @param routeId    the route to copy, resolved in the namespace this session works in.
+         * @param newRouteId the copy's ID. Empty keeps the source's, which only works together with
+         *                   changes.nameSpace, since a routeId is unique within a namespace.
+         * @param changes    what the copy does differently.
+         * @throws ServiceError 404 if there is no such route, 409 if the copy's ID is taken where it
+         * would live, or its path and methods are already answered there.
+         */
+        [[nodiscard]]
+        Route CopyRoute(const std::string &routeId, const std::string &newRouteId,
+                        const UpdateRouteOptions &changes = {}) const;
+
+        /**
+         * @brief Gives a route another ID, and with it another ERN. Nothing else about it changes,
+         * and the gateway never sees it twice or not at all - it is one write.
+         *
+         * @throws ServiceError 400 if the two IDs are the same, 404 if there is no such route, and
+         * 409 if the new ID is taken - or the route is declared by an application's euclid/ folder,
+         * where it has to be renamed instead, or the next apply would create the old one again.
+         */
+        [[nodiscard]]
+        Route RenameRoute(const std::string &routeId, const std::string &newRouteId) const;
+
+        /**
          * @brief Puts a route into service, or takes it out.
          *
          * @par
@@ -444,12 +477,19 @@ namespace Euclid::CDK::EAG {
          * Unpaged, unlike most listings in this SDK, because the server answers with all of them:
          * routes are configuration written by an administrator rather than data that accumulates.
          *
-         * @param pathPrefix the prefix a route's path has to start with, or empty for all of them.
-         * A path rather than a routeId, and matched literally - a prefix containing "." matches a
-         * dot rather than any character.
+         * @par
+         * Before euclid 2.4.8 the server matched the prefix against a route's path; it matches the
+         * routeId now, which is what a route is named and looked up by everywhere else.
+         *
+         * @param prefix    the text a route's ID has to match, or empty for all of them.
+         * @param matchType how prefix is matched: "prefix" (empty is the same), "endsWith",
+         *                  "contains" or "regex". Every type but "regex" takes prefix literally - a
+         *                  "." matches a dot rather than any character.
+         * @throws ServiceError 400 for a matchType that is none of those, or an expression that does
+         * not compile.
          */
         [[nodiscard]]
-        std::vector<Route> ListRoutes(const std::string &pathPrefix = "") const;
+        std::vector<Route> ListRoutes(const std::string &prefix = "", const std::string &matchType = "") const;
 
         /**
          * @brief One route, described exactly as a listing describes each of its own.
@@ -494,6 +534,11 @@ namespace Euclid::CDK::EAG {
          * it.
          */
         static void ApplyRouteOptions(boost::json::object &payload, const RouteOptions &options);
+
+        /**
+         * @brief The fields an update or a copy names, and only those.
+         */
+        static void ApplyUpdateOptions(boost::json::object &payload, const UpdateRouteOptions &options);
     };
 
 }// namespace Euclid::CDK::EAG

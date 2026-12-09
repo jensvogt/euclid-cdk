@@ -415,6 +415,28 @@ namespace Euclid::CDK::EAM {
         User ChangeUserId(const std::string &userId, const std::string &newUserId) const;
 
         /**
+         * @brief Makes a new user who stands where an existing one stands.
+         *
+         * @par
+         * Administrator only. The account, region and login switch come along, and so does every
+         * grant and every group membership the original has - Register() plus each GrantRole() and
+         * AddUserToUserGroup() in one call. The id, password and email are the caller's; the access
+         * keys, federated identity and sessions stay with the original, since each of them is a way
+         * of being the original.
+         *
+         * @param userId    the user to copy.
+         * @param newUserId the new user's id.
+         * @param password  the new user's password, in clear; the server hashes it.
+         * @param email     the new user's email. Required: an email is unique across users, so the
+         *                  original's cannot be shared, and an empty one collides with the next.
+         * @throws ServiceError 400 if a field is empty or the two ids are the same, 404 if there
+         * is no such user, and 409 if the new id or the email is taken.
+         */
+        [[nodiscard]]
+        CopyUserResult CopyUser(const std::string &userId, const std::string &newUserId, const std::string &password,
+                                const std::string &email) const;
+
+        /**
          * @brief Changes a user's email address.
          *
          * @par
@@ -542,6 +564,23 @@ namespace Euclid::CDK::EAM {
          */
         [[nodiscard]]
         UserGroup GetUserGroup(const std::string &nameOrErn) const;
+
+        /**
+         * @brief Makes a new user group that is everything an existing one is, under another name.
+         *
+         * @par
+         * Administrator only: every member and every grant the original has. The one thing that is
+         * not copied is what a name means - a copy of the administrators group has its members and
+         * grants, and makes nobody an administrator, because that is membership of the group
+         * called that.
+         *
+         * @param nameOrErn the group to copy, by name or ERN.
+         * @param newName   the new group's name - a name, not an ERN, which is built from it.
+         * @throws ServiceError 400 if newName is empty, an ERN, or the original's own name; 404 if
+         * there is no such group, and 409 if a group of the new name exists.
+         */
+        [[nodiscard]]
+        CopyUserGroupResult CopyUserGroup(const std::string &nameOrErn, const std::string &newName) const;
 
         /**
          * @brief Adds a user to a group.

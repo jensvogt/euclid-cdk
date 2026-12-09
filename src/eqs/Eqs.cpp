@@ -51,6 +51,10 @@ namespace Euclid::CDK::EQS {
         std::ignore = Call("delete-queue", {{"ern", ern}});
     }
 
+    void Eqs::DeleteQueueIfEmpty(const std::string &ern) const {
+        std::ignore = Call("delete-queue", {{"ern", ern}, {"ifEmpty", true}});
+    }
+
     Page<Queue> Eqs::ListQueues(const ListOptions &options, const bool includeInternal) const {
         auto payload = ListPayload(options, "name");
         payload["includeInternal"] = includeInternal;
@@ -243,8 +247,8 @@ namespace Euclid::CDK::EQS {
         }
     }
 
-    Page<Message> Eqs::ListMessages(const std::string &queueErn, const PageOptions &options) const {
-        auto payload = PagePayload(options, "created");
+    Page<Message> Eqs::ListMessages(const std::string &queueErn, const ListOptions &options) const {
+        auto payload = ListPayload(options, "created");
         payload["queueErn"] = queueErn;
         return ToPage<Message>(Call("list-messages", payload), "messages", ToMessage);
     }

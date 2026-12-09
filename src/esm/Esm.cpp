@@ -187,6 +187,10 @@ namespace Euclid::CDK::ESM {
         return ToDeleteBucketResult(Call("delete-bucket", {{"ern", ern}, {"async", background}}));
     }
 
+    void Esm::DeleteBucketIfEmpty(const std::string &ern) const {
+        std::ignore = Call("delete-bucket", {{"ern", ern}, {"ifEmpty", true}});
+    }
+
     Page<Bucket> Esm::ListBuckets(const ListOptions &options, const bool includeInternal) const {
         auto payload = ListPayload(options, "name");
         payload["includeInternal"] = includeInternal;
@@ -222,6 +226,14 @@ namespace Euclid::CDK::ESM {
 
     RenameBucketResult Esm::RenameBucket(const std::string &ern, const std::string &newName) const {
         return ToRenameBucketResult(Call("rename-bucket", {{"ern", ern}, {"newName", newName}}));
+    }
+
+    CopyBucketResult Esm::CopyBucket(const std::string &ern, const std::string &newName, const bool notify) const {
+        return ToCopyBucketResult(Call("copy-bucket", {{"ern", ern}, {"newName", newName}, {"notify", notify}}));
+    }
+
+    CopyJob Esm::GetCopyJob(const std::string &jobId) const {
+        return ToCopyJob(Call("get-copy-job", {{"jobId", jobId}}));
     }
 
     SetBucketInternalResult Esm::SetBucketInternal(const std::string &ern, const bool internal) const {
@@ -368,10 +380,13 @@ namespace Euclid::CDK::ESM {
         return NumberOf("get-object-count", {{"ern", bucketErn}}, "count");
     }
 
-    long Esm::CountObjects(const std::string &bucketErn, const std::string &prefix, const bool includeDirectories) const {
-        return NumberOf("count-objects",
-                        {{"ern", bucketErn}, {"prefix", prefix}, {"includeDirectories", includeDirectories}},
-                        "count");
+    long Esm::CountObjects(const std::string &bucketErn, const std::string &prefix, const bool includeDirectories,
+                           const std::string &matchType) const {
+        boost::json::object payload{{"ern", bucketErn}, {"prefix", prefix}, {"includeDirectories", includeDirectories}};
+        // Only when named, as a listing sends it: what a caller who never names one sends stays
+        // exactly what it was.
+        if (!matchType.empty()) payload["matchType"] = matchType;
+        return NumberOf("count-objects", payload, "count");
     }
 
     DeleteVersionResult Esm::DeleteObject(const std::string &ern, const std::string &versionId) const {

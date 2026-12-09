@@ -106,6 +106,24 @@ namespace Euclid::CDK::EAG {
     Route Eag::UpdateRoute(const std::string &routeId, const UpdateRouteOptions &options) const {
 
         boost::json::object payload{{"routeId", routeId}};
+        ApplyUpdateOptions(payload, options);
+        return RouteOf("update-route", payload);
+    }
+
+    Route Eag::CopyRoute(const std::string &routeId, const std::string &newRouteId, const UpdateRouteOptions &changes) const {
+        boost::json::object payload{{"routeId", routeId}};
+        // Absent rather than empty when not given: the server keeps the source's ID only when the
+        // field is missing, and would take an empty one as the ID.
+        putIfSet(payload, "newRouteId", newRouteId);
+        ApplyUpdateOptions(payload, changes);
+        return RouteOf("copy-route", payload);
+    }
+
+    Route Eag::RenameRoute(const std::string &routeId, const std::string &newRouteId) const {
+        return RouteOf("rename-route", {{"routeId", routeId}, {"newRouteId", newRouteId}});
+    }
+
+    void Eag::ApplyUpdateOptions(boost::json::object &payload, const UpdateRouteOptions &options) {
         put(payload, "path", options.path);
         put(payload, "applicationId", options.applicationId);
         put(payload, "moduleTarget", options.moduleTarget);
@@ -123,8 +141,6 @@ namespace Euclid::CDK::EAG {
         // "namespace" on the wire, as in EAP and ETS.
         put(payload, "namespace", options.nameSpace);
         put(payload, "active", options.active);
-
-        return RouteOf("update-route", payload);
     }
 
     Route Eag::SetRouteActive(const std::string &routeId, const bool active) const {
@@ -137,9 +153,11 @@ namespace Euclid::CDK::EAG {
 
     // -- reading ------------------------------------------------------------------------------------
 
-    std::vector<Route> Eag::ListRoutes(const std::string &pathPrefix) const {
+    std::vector<Route> Eag::ListRoutes(const std::string &prefix, const std::string &matchType) const {
+        boost::json::object payload{{"prefix", prefix}};
+        putIfSet(payload, "matchType", matchType);
         std::vector<Route> routes;
-        for (const auto &document: Json::Documents(Call("list-routes", {{"prefix", pathPrefix}}), "routes")) {
+        for (const auto &document: Json::Documents(Call("list-routes", payload), "routes")) {
             routes.push_back(ToRoute(document));
         }
         return routes;

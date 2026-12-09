@@ -347,6 +347,18 @@ namespace Euclid::CDK::EQS {
         void DeleteQueue(const std::string &ern) const;
 
         /**
+         * @brief Deletes a queue only if nothing is using it.
+         *
+         * @par
+         * "Using" is messages on the queue and events on their way to becoming messages - undelivered
+         * deliveries would be discarded by the delete as surely as the messages would. The server
+         * counts both rather than trusting the queue's counters, and refuses when it cannot tell.
+         *
+         * @throws ServiceError 404 if there is no such queue, 409 if it is not empty.
+         */
+        void DeleteQueueIfEmpty(const std::string &ern) const;
+
+        /**
          * @brief One page of queues, and how many exist in total.
          *
          * @param options         paging, ordering and prefix.
@@ -653,9 +665,15 @@ namespace Euclid::CDK::EQS {
          * A read rather than a lease: nothing here becomes invisible, nothing counts as a delivery,
          * and nothing can be deleted by receipt handle afterwards. It is how a queue is inspected,
          * not how it is consumed.
+         *
+         * @par
+         * options.prefix narrows it to the messages whose body matches, there being nothing else of
+         * a message to search by, and options.matchType says how - {.prefix = "order-42",
+         * .matchType = "contains"} finds every message that mentions the order. The total is of
+         * the matching messages, not of the queue.
          */
         [[nodiscard]]
-        Page<Message> ListMessages(const std::string &queueErn, const PageOptions &options = {}) const;
+        Page<Message> ListMessages(const std::string &queueErn, const ListOptions &options = {}) const;
 
         /**
          * @brief Deletes a received message, by the handle the receive handed out.

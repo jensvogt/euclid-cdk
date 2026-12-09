@@ -21,6 +21,7 @@ namespace Euclid::CDK {
                                     .sortDirection = options.sortDirection},
                                    defaultSortColumn);
         payload["prefix"] = options.prefix;
+        if (!options.matchType.empty()) payload["matchType"] = options.matchType;
         return payload;
     }
 
