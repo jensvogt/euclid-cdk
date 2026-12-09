@@ -958,6 +958,20 @@ into anything you would recognise. It is also the clearest demonstration of what
 prints what the run counted beside what the meters still hold, and the two differ by exactly what
 the publisher already took.
 
+### Releasing
+
+Releases are cut by [release-please](https://github.com/googleapis/release-please). Every merge to
+`main` updates a standing pull request, `chore(main): release X.Y.Z`, which bumps `version.txt` and
+`vcpkg.json` and adds a `CHANGELOG.md` entry written from the commit messages — so they follow
+[Conventional Commits](https://www.conventionalcommits.org/): `fix:` is a patch release, `feat:` a
+minor one, and while the version is 0.x a breaking change (`feat!:`, or a `BREAKING CHANGE:` footer)
+is a minor one too. `chore:`, `docs:`, `test:` and the like release nothing on their own.
+
+**Merging that pull request is the release:** it is tagged `vX.Y.Z`, the GitHub release is created
+with the changelog entry as its notes, and the tag builds, packages, signs and attaches everything.
+Leave it open to gather several merges into one release. Pushing a `v*` tag by hand still works, as
+long as it matches `version.txt`.
+
 ## Licence
 
 Apache-2.0. The euclid server itself is MPL-2.0; the SDKs are not, matching euclid-jdk, euclid-pdk
