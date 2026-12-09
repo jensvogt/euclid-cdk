@@ -18,7 +18,7 @@ namespace Euclid::CDK {
      * @par
      * A trimmed port of the euclid server's Core::CryptoUtils - only what signing a request needs,
      * so that this SDK depends on OpenSSL and nothing else of the server. The names and the
-     * behaviour are the server's, which is what makes a signature made here verify there.
+     * behavior are the server's, which is what makes a signature made here verify there.
      *
      * @author jensvogt47\@gmail.com
      */
