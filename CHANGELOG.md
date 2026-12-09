@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/jensvogt/euclid-cdk/compare/v0.18.0...v0.18.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* synchronize backend changes ([45b9fec](https://github.com/jensvogt/euclid-cdk/commit/45b9fec4a407997209c584f51577e8c31a47e5c0))
+* synchronize backend changes ([9bf09d3](https://github.com/jensvogt/euclid-cdk/commit/9bf09d31d2cb4bcafc87312aa0ffc6c1122baa8e))
+
 ## [0.18.0](https://github.com/jensvogt/euclid-cdk/compare/v0.17.0...v0.18.0) (2026-12-09)
 
 
