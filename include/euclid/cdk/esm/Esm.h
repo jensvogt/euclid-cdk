@@ -361,6 +361,21 @@ namespace Euclid::CDK::ESM {
         DeleteBucketResult DeleteBucket(const std::string &ern, bool background = false) const;
 
         /**
+         * @brief Deletes a bucket only if it holds nothing - what an automated caller usually
+         * means, as opposed to an operator who has decided the contents go too.
+         *
+         * @par
+         * The server counts the objects rather than trusting the bucket's running total, and
+         * directory markers count, since a transfer client can see them. An object that lands while
+         * the bucket is being deleted puts the bucket back and is answered the same way, so a 409
+         * means the bucket is still there with everything in it. Never in the background: there
+         * is nothing to empty.
+         *
+         * @throws ServiceError 404 if there is no such bucket, 409 if it is not empty.
+         */
+        void DeleteBucketIfEmpty(const std::string &ern) const;
+
+        /**
          * @brief One page of buckets, and how many exist in total.
          *
          * @param options         paging, ordering and prefix.
@@ -437,7 +452,8 @@ namespace Euclid::CDK::ESM {
 
         /**
          * @brief Renames a bucket, and with it everything that named the old one: its objects and
-         * subscriptions, and the applications, grants and upload routes that point at it.
+         * subscriptions, the applications and API gateway upload routes that used it, and the
+         * grants that let somebody reach it.
          *
          * @par
          * The ERN changes too, and nothing answers to the old one afterwards, so the one in the
@@ -451,27 +467,31 @@ namespace Euclid::CDK::ESM {
         RenameBucketResult RenameBucket(const std::string &ern, const std::string &newName) const;
 
         /**
-         * @brief Makes a new bucket holding what another one does, beside it in the same namespace.
+         * @brief Makes a new bucket configured like an existing one, and copies its objects in.
          *
          * @par
-         * **Does not wait.** The bucket is there when this answers, set up as the original is, and
-         * its objects are copied behind it - GetCopyJob() says how far that is.
+         * The bucket is created at once, beside the source in the same namespace, and the answer
+         * names it; the objects follow in the background, so the call returns at once however much
+         * the source holds. GetCopyJob() with the result's jobId says how far it has got. Versions
+         * are not copied - the copy is of what the bucket holds now - and neither are archived
+         * objects, which are counted as skipped. A key already in the target is never overwritten.
          *
          * @param ern     the bucket to copy.
-         * @param newName the copy's name.
-         * @param notify  whether the copy's subscribers are told of each object arriving. Off by
-         * default: a copy is not news about the objects in it.
-         * @throws ServiceError 404 if there is no such bucket; 409 if the new name is taken, or if
-         * the key the original encrypts under can no longer be written with.
+         * @param newName the new bucket's name.
+         * @param notify  whether each copied object raises an object-created event on the new
+         *                bucket, as an upload would. Off by default: a copy of a million objects
+         *                is otherwise a million events.
+         * @throws ServiceError 404 if there is no such bucket, 409 if a bucket of the new name
+         * exists or the source's encryption key cannot be written with.
          */
         [[nodiscard]]
         CopyBucketResult CopyBucket(const std::string &ern, const std::string &newName, bool notify = false) const;
 
         /**
-         * @brief How far a CopyBucket() has got.
+         * @brief How a bucket copy is getting on, or how it went - for a week after it finished.
          *
-         * @param jobId the job, from CopyBucketResult::jobId.
-         * @throws ServiceError 404 if there is no such job, or it is another account's.
+         * @throws ServiceError 404 for a job that does not exist, finished more than a week ago, or
+         * copies into a bucket the caller may not see - a job id is not a credential.
          */
         [[nodiscard]]
         CopyJob GetCopyJob(const std::string &jobId) const;
@@ -820,22 +840,26 @@ namespace Euclid::CDK::ESM {
         long GetObjectCount(const std::string &bucketErn) const;
 
         /**
-         * @brief Counts a bucket's objects, or the ones a prefix or an expression matches.
+         * @brief Counts a bucket's objects, optionally under a prefix or matching an expression.
          *
          * @par
-         * About part of a bucket, this runs a query and costs what counting costs - on a bucket of
-         * a million, not nothing. About the whole of one, the server answers from the bucket's own
-         * running total, as GetObjectCount() does. CountObjectsDetailed() says which it was.
+         * With a prefix this runs a query, so the figure is right at the moment of asking and costs
+         * what counting the matching objects costs. Without one the server answers from the
+         * bucket's running totals instead - kept by every write, so one document read rather than a
+         * pass over every object - which is GetObjectCount()'s figure, with the directories added
+         * when includeDirectories says so.
          *
          * @param bucketErn          the bucket to count in.
-         * @param prefix             only objects whose key this matches; literally, and at its
-         *                           start, unless matchType says otherwise. Empty counts the whole
-         *                           bucket.
+         * @param prefix             only objects whose key matches this, as matchType says. Empty
+         *                           counts the whole bucket.
          * @param includeDirectories count the zero-byte markers that stand for directories too,
          *                           which a listing and the bucket's own stored figure both leave
          *                           out.
-         * @param matchType          MatchPrefix, MatchEndsWith, MatchContains or MatchRegex; empty
-         *                           is MatchPrefix.
+         * @param matchType          how prefix is matched: "prefix" (empty is the same),
+         *                           "endsWith", "contains" or "regex" - the same as ListObjects().
+         *                           Every type but "regex" takes prefix literally.
+         * @throws ServiceError 400 for a matchType that is none of those, or an expression that
+         * does not compile.
          */
         [[nodiscard]]
         long CountObjects(const std::string &bucketErn, const std::string &prefix = {},

@@ -110,7 +110,29 @@ namespace Euclid::CDK::EKV {
     }
 
     ScanResult Ekv::Scan(const std::string &table, const ScanOptions &options) const {
-        const boost::json::object payload{{"table", table}, {"pageSize", options.pageSize}, {"pageIndex", options.pageIndex}};
+        if (options.attributeName.empty() != options.attributeOperator.empty()) {
+            throw EuclidError("attributeName and attributeOperator go together - one names what to compare, the other how");
+        }
+        if (options.attributeOperator == SortBetween && (options.attributeValue.is_null() || options.attributeUpper.is_null())) {
+            throw EuclidError("between needs both an attributeValue and an attributeUpper");
+        }
+
+        boost::json::object payload{{"table", table}, {"pageSize", options.pageSize}, {"pageIndex", options.pageIndex}};
+        // Each only when it says something, so a scan that names none of them sends what a scan
+        // always sent.
+        const auto putIfSet = [&payload](const char *field, const std::string &value) {
+            if (!value.empty()) payload[field] = value;
+        };
+        putIfSet("sortColumn", options.sortColumn);
+        putIfSet("sortDirection", options.sortDirection);
+        putIfSet("modifiedFrom", options.modifiedFrom);
+        putIfSet("modifiedTo", options.modifiedTo);
+        if (!options.attributeName.empty()) {
+            payload["attributeName"] = options.attributeName;
+            payload["attributeOperator"] = options.attributeOperator;
+            payload["attributeValue"] = options.attributeValue;
+            payload["attributeUpper"] = options.attributeUpper;
+        }
         return ToScanResult(Call("scan", payload));
     }
 

@@ -187,6 +187,10 @@ namespace Euclid::CDK::ESM {
         return ToDeleteBucketResult(Call("delete-bucket", {{"ern", ern}, {"async", background}}));
     }
 
+    void Esm::DeleteBucketIfEmpty(const std::string &ern) const {
+        std::ignore = Call("delete-bucket", {{"ern", ern}, {"ifEmpty", true}});
+    }
+
     Page<Bucket> Esm::ListBuckets(const ListOptions &options, const bool includeInternal) const {
         auto payload = ListPayload(options, "name");
         payload["includeInternal"] = includeInternal;

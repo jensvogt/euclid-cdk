@@ -1,7 +1,8 @@
 name: release
 
-# Pushing a v* tag builds the libraries for every platform this SDK claims to support and attaches
-# them to the release for that tag - as plain archives, and as an installer per platform: a DEB and
+# A v* tag is pushed by release-please.yml when its release pull request is merged - see there for
+# how a release is made; pushing one by hand still works the same way. The tag builds the libraries
+# for every platform this SDK claims to support and attaches them to the release for that tag - as plain archives, and as an installer per platform: a DEB and
 # an RPM, a Windows MSI built with WiX, and a macOS pkg. The manual trigger builds the same things
 # from whatever main says without touching a release, which is how this workflow is tried out - and
 # what the first release after it lands needs, since a workflow only runs for a tag if it already
@@ -399,6 +400,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # release-please has normally created it already, with the CHANGELOG entry as its notes,
+          # and those are kept. It is created here only for a tag pushed by hand.
           if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release create "${GITHUB_REF_NAME}" \
                 --title "euclid-cdk ${GITHUB_REF_NAME#v}" \

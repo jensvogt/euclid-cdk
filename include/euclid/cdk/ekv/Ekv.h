@@ -124,11 +124,58 @@ namespace Euclid::CDK::EKV {
     };
 
     /**
-     * @brief How much of a table a scan reads at a time.
+     * @brief How much of a table a scan reads at a time, in what order, and what it narrows to.
+     *
+     * @par
+     * The narrowing answers the questions a Query() cannot, because they name no partition: "what
+     * changed since Friday", "which sessions are on this host". It is still a scan - every item is
+     * read to decide - so it saves the transfer, not the work.
      */
     struct EUCLID_CDK_API ScanOptions {
         long pageSize{0};
         long pageIndex{0};
+
+        /**
+         * @brief "pk", "sk" or "modified" - the columns stored beside an item, never one of its
+         * attributes, which nothing indexes. Anything else, empty included, is key order.
+         */
+        std::string sortColumn;
+
+        /**
+         * @brief "desc" for descending; anything else ascends.
+         */
+        std::string sortDirection;
+
+        /**
+         * @brief ISO-8601 bounds on when an item was last written. Either may be empty; a pair
+         * the wrong way round is refused rather than answered with nothing.
+         */
+        std::string modifiedFrom;
+        std::string modifiedTo;
+
+        /**
+         * @brief An attribute to compare - any attribute, not only a key one. Empty compares
+         * nothing.
+         */
+        std::string attributeName;
+
+        /**
+         * @brief SortEq, SortLt, SortLe, SortGt, SortGe, SortBetween or SortBeginsWith - the
+         * vocabulary Query() uses for its sort key. Required when attributeName is set, refused
+         * when it is not; SortBeginsWith only applies to a string.
+         */
+        std::string attributeOperator;
+
+        /**
+         * @brief What to compare against - the lower bound for SortBetween. Typed as the value is
+         * written, so a number compares as a number.
+         */
+        boost::json::value attributeValue;
+
+        /**
+         * @brief The upper bound, for SortBetween only.
+         */
+        boost::json::value attributeUpper;
     };
 
     /**
@@ -334,6 +381,13 @@ namespace Euclid::CDK::EKV {
          * This reads the table rather than an index: fine for a small table or an export, the wrong
          * tool for a lookup - Query() is that. A pageSize of zero means no limit, so a scan of a
          * large table with no paging brings all of it back.
+         *
+         * @par
+         * ScanResult::total is the table's item count, whatever options narrowed the scan to;
+         * ScanResult::count is what this page holds.
+         *
+         * @throws EuclidError if attributeName and attributeOperator are not set together, or
+         * SortBetween lacks a bound - said before the round trip, since the server refuses both.
          */
         [[nodiscard]]
         ScanResult Scan(const std::string &table, const ScanOptions &options = {}) const;

@@ -77,24 +77,6 @@ namespace Euclid::CDK::EAM {
         };
     }
 
-    CopyUserResult ToCopyUserResult(const boost::json::value &value) {
-        return {
-                .user = ToUser(Json::Child(value, "user")),
-                .copiedFrom = Json::Text(value, "copiedFrom"),
-                .grants = Json::Number(value, "grants"),
-                .groups = Json::Number(value, "groups"),
-        };
-    }
-
-    CopyUserGroupResult ToCopyUserGroupResult(const boost::json::value &value) {
-        return {
-                .userGroup = ToUserGroup(Json::Child(value, "userGroup")),
-                .copiedFrom = Json::Text(value, "copiedFrom"),
-                .members = Json::Number(value, "members"),
-                .grants = Json::Number(value, "grants"),
-        };
-    }
-
     Account ToAccount(const boost::json::value &value) {
         return {
                 .accountId = Json::Text(value, "accountId"),
@@ -148,6 +130,24 @@ namespace Euclid::CDK::EAM {
                 .secretAccessKey = Json::Text(value, "secretAccessKey"),
                 .createdAt = Json::Text(value, "createdAt"),
                 .metadata = ToMetadata(Json::Child(value, "metadata")),
+        };
+    }
+
+    CopyUserResult ToCopyUserResult(const boost::json::value &value) {
+        return {
+                .user = ToUser(Json::Child(value, "user")),
+                .copiedFrom = Json::Text(value, "copiedFrom"),
+                .grants = Json::Number(value, "grants"),
+                .groups = Json::Number(value, "groups"),
+        };
+    }
+
+    CopyUserGroupResult ToCopyUserGroupResult(const boost::json::value &value) {
+        return {
+                .userGroup = ToUserGroup(Json::Child(value, "userGroup")),
+                .copiedFrom = Json::Text(value, "copiedFrom"),
+                .members = Json::Number(value, "members"),
+                .grants = Json::Number(value, "grants"),
         };
     }
 

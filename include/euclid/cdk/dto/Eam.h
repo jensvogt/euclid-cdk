@@ -137,46 +137,6 @@ namespace Euclid::CDK::EAM {
     };
 
     /**
-     * @brief A user made from another, and how much of the original's standing came along.
-     */
-    struct EUCLID_CDK_API CopyUserResult {
-        User user;
-
-        /**
-         * @brief The user they were copied from.
-         */
-        std::string copiedFrom;
-
-        /**
-         * @brief How many grants the new user was given.
-         */
-        long grants{};
-
-        /**
-         * @brief How many user groups the new user was added to.
-         */
-        long groups{};
-    };
-
-    /**
-     * @brief A user group made from another, and how much of the original came along.
-     */
-    struct EUCLID_CDK_API CopyUserGroupResult {
-
-        /**
-         * @brief The new group, members included.
-         */
-        UserGroup userGroup;
-
-        /**
-         * @brief The group it was copied from.
-         */
-        std::string copiedFrom;
-        long members{};
-        long grants{};
-    };
-
-    /**
      * @brief A tenant. Namespaces live under it, and everything else is scoped by the pair.
      */
     struct EUCLID_CDK_API Account {
@@ -246,6 +206,59 @@ namespace Euclid::CDK::EAM {
         std::string secretAccessKey;
         std::string createdAt;
         Metadata metadata;
+    };
+
+    /**
+     * @brief The user Session::CopyUser() made, and how much of the original's standing came with
+     * them.
+     */
+    struct EUCLID_CDK_API CopyUserResult {
+
+        /**
+         * @brief The new user, as GetUser() would report them.
+         */
+        User user;
+
+        /**
+         * @brief The user they were copied from.
+         */
+        std::string copiedFrom;
+
+        /**
+         * @brief Grants copied to the new user.
+         */
+        long grants{};
+
+        /**
+         * @brief User groups the new user was added to.
+         */
+        long groups{};
+    };
+
+    /**
+     * @brief The group Session::CopyUserGroup() made, and how much of the original came with it.
+     */
+    struct EUCLID_CDK_API CopyUserGroupResult {
+
+        /**
+         * @brief The new group, as GetUserGroup() would report it - members included.
+         */
+        UserGroup userGroup;
+
+        /**
+         * @brief The name of the group it was copied from.
+         */
+        std::string copiedFrom;
+
+        /**
+         * @brief Members the new group has - all of the original's.
+         */
+        long members{};
+
+        /**
+         * @brief Grants copied to the new group.
+         */
+        long grants{};
     };
 
     /**

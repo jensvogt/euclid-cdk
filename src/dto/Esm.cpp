@@ -247,7 +247,6 @@ namespace Euclid::CDK::ESM {
                 .lastKey = Json::Text(value, "lastKey"),
                 .started = Json::Text(value, "started"),
                 .modified = Json::Text(value, "modified"),
-                // Sent only once they apply, and empty is how "not yet" and "did not" read here.
                 .finished = Json::Text(value, "finished"),
                 .error = Json::Text(value, "error"),
         };

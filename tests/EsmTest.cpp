@@ -228,7 +228,7 @@ BOOST_AUTO_TEST_SUITE(EsmBucketTest)
     }
 
     BOOST_AUTO_TEST_CASE(CountsTheWholeBucketWithoutDirectoriesByDefault) {
-        const EsmClient client(Test::Answering(R"({"ern": "ern:bucket/reports", "count": 3})"));
+        const EsmClient client(Test::Answering(R"({"ern": "ern:bucket/reports", "count": 3, "source": "counter"})"));
 
         BOOST_TEST(client.esm.CountObjects(kBucket) == 3L);
 
@@ -236,16 +236,42 @@ BOOST_AUTO_TEST_SUITE(EsmBucketTest)
         // either way, but a request that says what it means is one a packet capture explains.
         BOOST_TEST(lastBody(client.gateway).at("prefix").as_string() == "");
         BOOST_TEST(!lastBody(client.gateway).at("includeDirectories").as_bool());
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("matchType"));
+    }
+
+    BOOST_AUTO_TEST_CASE(CountsTheObjectsAnExpressionMatches) {
+        const EsmClient client(Test::Answering(R"({"ern": "ern:bucket/reports", "prefix": "\\.xml$",
+                                                   "matchType": "regex", "count": 4, "source": "count"})"));
+
+        BOOST_TEST(client.esm.CountObjects(kBucket, R"(\.xml$)", false, "regex") == 4L);
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "regex");
+    }
+
+    BOOST_AUTO_TEST_CASE(ListsBucketsAndObjectsByHowTheTextMatches) {
+        const EsmClient client(Test::Answering(R"({"buckets": [], "objects": [], "total": 0})"));
+
+        std::ignore = client.esm.ListBuckets({.prefix = "reports", .matchType = "contains"});
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "contains");
+
+        std::ignore = client.esm.ListObjects(kBucket, {.prefix = ".xml", .matchType = "endsWith"});
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "endsWith");
+        BOOST_TEST(lastBody(client.gateway).at("prefix").as_string() == ".xml");
     }
 
     BOOST_AUTO_TEST_CASE(TagsRenamesPurgesAndFlagsABucket) {
         const EsmClient client(Test::Answering(R"({"name": "archive", "ern": "ern:bucket/archive", "objects": 12,
-                                                   "subscriptions": 2, "internal": true, "count": 12})"));
+                                                   "subscriptions": 2, "applications": 1, "grants": 3, "routes": 4,
+                                                   "internal": true, "count": 12})"));
 
         const auto renamed = client.esm.RenameBucket(kBucket, "archive");
         BOOST_TEST(renamed.ern == "ern:bucket/archive");
         BOOST_TEST(renamed.objects == 12L);
         BOOST_TEST(renamed.subscriptions == 2L);
+        // What else named the bucket and was repointed with it - read rather than dropped, since a
+        // caller checking the rename took is checking these too.
+        BOOST_TEST(renamed.applications == 1L);
+        BOOST_TEST(renamed.grants == 3L);
+        BOOST_TEST(renamed.routes == 4L);
         BOOST_TEST(lastBody(client.gateway).at("newName").as_string() == "archive");
 
         // Absent means true on the server too: the command exists to hide a bucket.
@@ -1304,6 +1330,62 @@ BOOST_AUTO_TEST_SUITE(EsmCallTest)
         BOOST_TEST(deleted.background);
         BOOST_TEST(deleted.jobId == "job-7");
         BOOST_TEST(lastBody(client.gateway).at("async").as_bool() == true);
+    }
+
+    BOOST_AUTO_TEST_CASE(DeletesABucketOnlyIfItIsEmpty) {
+        const EsmClient client(Test::Answering("{}"));
+
+        client.esm.DeleteBucketIfEmpty(kBucket);
+
+        const auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "delete-bucket");
+        BOOST_TEST(body.at("ifEmpty").as_bool());
+        // Nothing to empty, so nothing to do in the background - and the server ignores it anyway.
+        BOOST_TEST(!body.contains("async"));
+    }
+
+    // The bucket is there at once; its objects follow as a job, which is asked about separately.
+    BOOST_AUTO_TEST_CASE(CopiesABucketAndFollowsTheCopy) {
+        const EsmClient client(Test::AnsweringByAction({
+                {"copy-bucket", R"({"name": "reports-copy", "ern": "ern:bucket/reports-copy", "jobId": "job-9",
+                                    "sourceObjects": 1200, "sourceSize": 7340032})"},
+                {"get-copy-job", R"({"jobId": "job-9", "sourceErn": "ern:bucket/reports", "targetErn": "ern:bucket/reports-copy",
+                                     "state": "FINISHED", "copiedObjects": 1198, "copiedSize": 7300000, "linkedObjects": 1100,
+                                     "skippedObjects": 2, "lastKey": "2026/12/z.xml", "started": "2026-12-09T10:00:00Z",
+                                     "modified": "2026-12-09T10:01:00Z", "finished": "2026-12-09T10:01:00Z"})"},
+        }));
+
+        const auto copy = client.esm.CopyBucket(kBucket, "reports-copy");
+        BOOST_TEST(copy.ern == "ern:bucket/reports-copy");
+        BOOST_TEST(copy.jobId == "job-9");
+        BOOST_TEST(copy.sourceObjects == 1200L);
+        BOOST_TEST(copy.sourceSize == 7340032L);
+        auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("ern").as_string() == kBucket);
+        BOOST_TEST(body.at("newName").as_string() == "reports-copy");
+        // Off unless asked: a copy of a million objects is otherwise a million events.
+        BOOST_TEST(!body.at("notify").as_bool());
+
+        const auto job = client.esm.GetCopyJob(copy.jobId);
+        BOOST_TEST(job.IsDone());
+        BOOST_TEST(job.state == "FINISHED");
+        BOOST_TEST(job.targetErn == "ern:bucket/reports-copy");
+        BOOST_TEST(job.copiedObjects == 1198L);
+        BOOST_TEST(job.copiedSize == 7300000L);
+        BOOST_TEST(job.linkedObjects == 1100L);
+        BOOST_TEST(job.skippedObjects == 2L);
+        BOOST_TEST(job.lastKey == "2026/12/z.xml");
+        BOOST_TEST(job.finished == "2026-12-09T10:01:00Z");
+        BOOST_TEST(job.error.empty());
+        BOOST_TEST(lastBody(client.gateway).at("jobId").as_string() == "job-9");
+    }
+
+    BOOST_AUTO_TEST_CASE(ACopyThatIsStillRunningIsNotDone) {
+        const EsmClient client(Test::Answering(R"({"jobId": "job-9", "state": "RUNNING", "copiedObjects": 10})"));
+
+        const auto job = client.esm.GetCopyJob("job-9");
+        BOOST_TEST(!job.IsDone());
+        BOOST_TEST(job.finished.empty());
     }
 
     BOOST_AUTO_TEST_CASE(AbortsAnUploadAndSaysWhatWasDiscarded) {

@@ -333,6 +333,43 @@ BOOST_AUTO_TEST_SUITE(EkvReadTest)
         BOOST_TEST(body.at("table").as_string() == "sessions");
         BOOST_TEST(body.at("pageSize").as_int64() == 1);
         BOOST_TEST(body.at("pageIndex").as_int64() == 3);
+        // Nothing narrowed or ordered, so none of it travels.
+        BOOST_TEST(!body.as_object().contains("sortColumn"));
+        BOOST_TEST(!body.as_object().contains("attributeName"));
+        BOOST_TEST(!body.as_object().contains("modifiedFrom"));
+    }
+
+    // What changed since Friday, on one host: the questions a query cannot ask, having no partition.
+    BOOST_AUTO_TEST_CASE(ScanNarrowsByWhenAndByAnAttribute) {
+        const EkvClient client(Test::Answering(R"({"items": [], "count": 0, "total": 12})"));
+
+        std::ignore = client.ekv.Scan("sessions", {.sortColumn = "modified",
+                                                   .sortDirection = "desc",
+                                                   .modifiedFrom = "2026-12-04T00:00:00Z",
+                                                   .attributeName = "host",
+                                                   .attributeOperator = std::string(EKV::SortEq),
+                                                   .attributeValue = "laptop"});
+
+        const auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("sortColumn").as_string() == "modified");
+        BOOST_TEST(body.at("sortDirection").as_string() == "desc");
+        BOOST_TEST(body.at("modifiedFrom").as_string() == "2026-12-04T00:00:00Z");
+        BOOST_TEST(!body.contains("modifiedTo"));
+        BOOST_TEST(body.at("attributeName").as_string() == "host");
+        BOOST_TEST(body.at("attributeOperator").as_string() == "eq");
+        BOOST_TEST(body.at("attributeValue").as_string() == "laptop");
+    }
+
+    BOOST_AUTO_TEST_CASE(ScanRefusesAComparisonWithHalfItsParts) {
+        const EkvClient client(Test::Answering(R"({"items": []})"));
+
+        BOOST_CHECK_THROW(std::ignore = client.ekv.Scan("sessions", {.attributeName = "host"}), EuclidError);
+        BOOST_CHECK_THROW(std::ignore = client.ekv.Scan("sessions", {.attributeOperator = std::string(EKV::SortEq)}),
+                          EuclidError);
+        BOOST_CHECK_THROW(std::ignore = client.ekv.Scan("sessions", {.attributeName = "startedAt",
+                                                                    .attributeOperator = std::string(EKV::SortBetween),
+                                                                    .attributeValue = 1}),
+                          EuclidError);
     }
 
     // A sparse answer stays self-consistent: what came back is the count.

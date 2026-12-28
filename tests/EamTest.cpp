@@ -677,6 +677,59 @@ BOOST_AUTO_TEST_SUITE(EamPasswordTest)
         BOOST_TEST(std::string(gateway.LastRequest()["x-euclid-action"]) == "change-userid");
     }
 
+    // A new user standing where an existing one stands - and how much of that came along.
+    BOOST_AUTO_TEST_CASE(CopiesAUserAndSaysWhatCameWithThem) {
+        const FakeGateway gateway(gatewayHandler(R"({"user": {"userId": "jill", "email": "jill@example.com",
+                                                              "accountId": "000000000000"},
+                                                     "copiedFrom": "jens", "grants": 3, "groups": 2})"));
+        const auto session = builder(gateway).Login();
+
+        const auto copy = session.CopyUser("jens", "jill", "s3cret", "jill@example.com");
+
+        BOOST_TEST(copy.user.userId == "jill");
+        BOOST_TEST(copy.user.email == "jill@example.com");
+        BOOST_TEST(copy.copiedFrom == "jens");
+        BOOST_TEST(copy.grants == 3L);
+        BOOST_TEST(copy.groups == 2L);
+        const auto body = boost::json::parse(gateway.LastRequest().body());
+        BOOST_TEST(std::string(gateway.LastRequest()["x-euclid-action"]) == "copy-user");
+        BOOST_TEST(body.at("userId").as_string() == "jens");
+        BOOST_TEST(body.at("newUserId").as_string() == "jill");
+        BOOST_TEST(body.at("password").as_string() == "s3cret");
+        BOOST_TEST(body.at("email").as_string() == "jill@example.com");
+    }
+
+    BOOST_AUTO_TEST_CASE(CopiesAUserGroupWithItsMembersAndGrants) {
+        const FakeGateway gateway(gatewayHandler(R"({"userGroup": {"name": "operators-2", "ern": "ern:group/operators-2",
+                                                                   "userIds": ["jens", "jill"]},
+                                                     "copiedFrom": "operators", "members": 2, "grants": 5})"));
+        const auto session = builder(gateway).Login();
+
+        const auto copy = session.CopyUserGroup("operators", "operators-2");
+
+        BOOST_TEST(copy.userGroup.name == "operators-2");
+        BOOST_TEST(copy.userGroup.userIds.size() == 2U);
+        BOOST_TEST(copy.copiedFrom == "operators");
+        BOOST_TEST(copy.members == 2L);
+        BOOST_TEST(copy.grants == 5L);
+        const auto body = boost::json::parse(gateway.LastRequest().body());
+        BOOST_TEST(std::string(gateway.LastRequest()["x-euclid-action"]) == "copy-user-group");
+        BOOST_TEST(body.at("name").as_string() == "operators");
+        BOOST_TEST(body.at("newName").as_string() == "operators-2");
+    }
+
+    // Every listing EAM has takes a matchType, through the same ListOptions every module uses.
+    BOOST_AUTO_TEST_CASE(ListsUsersByRegex) {
+        const FakeGateway gateway(gatewayHandler(R"({"users": [], "total": 0})"));
+        const auto session = builder(gateway).Login();
+
+        std::ignore = session.ListUsers({.prefix = "^j", .matchType = "regex"});
+
+        const auto body = boost::json::parse(gateway.LastRequest().body());
+        BOOST_TEST(body.at("prefix").as_string() == "^j");
+        BOOST_TEST(body.at("matchType").as_string() == "regex");
+    }
+
 BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_AUTO_TEST_SUITE(EamRoleTest)

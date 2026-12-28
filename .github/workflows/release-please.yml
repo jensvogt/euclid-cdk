@@ -1,0 +1,47 @@
+name: release-please
+
+# Every merge to main updates one standing pull request, "chore(main): release X.Y.Z", which bumps
+# version.txt and vcpkg.json and writes the CHANGELOG entry from the commits merged since the last
+# release: fix: is a patch, feat: a minor version, and - while this is 0.x - a breaking change is a
+# minor version too rather than 1.0.0 (bump-minor-pre-major in release-please-config.json).
+#
+# Merging that pull request is the release. release-please then tags the merge commit vX.Y.Z and
+# creates the GitHub release with the CHANGELOG entry as its notes, and the tag starts release.yml,
+# which builds, packages and signs everything and attaches it to that release. Nothing else has to
+# be done by hand, and nothing is released until somebody merges the pull request - so several
+# merges can go out as one release.
+#
+# GH_AUTH_TOKEN rather than GITHUB_TOKEN, and that is not a preference: a tag pushed with
+# GITHUB_TOKEN starts no other workflow, so release.yml would never see it and the release would
+# stay empty. The same goes for the release pull request, which would otherwise get no CI run.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One at a time: two merges in quick succession would otherwise race to rewrite the same pull
+# request. The later run sees both merges, so the earlier one is not missed by being queued.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull request / tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release Please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.GH_AUTH_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Say what happened
+        if: ${{ steps.release.outputs.release_created }}
+        run: echo "Released ${{ steps.release.outputs.tag_name }} - release.yml builds and attaches the packages."

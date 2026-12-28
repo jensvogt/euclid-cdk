@@ -226,42 +226,55 @@ namespace Euclid::CDK::ESM {
         long subscriptions{};
 
         /**
-         * @brief Applications whose artifact bucket or resource list named the bucket.
+         * @brief Applications whose artifact bucket or resource list named the bucket, repointed.
          */
         long applications{};
 
         /**
-         * @brief Grants whose resources named the bucket, or objects in it.
+         * @brief Grants whose resources named the bucket or objects in it, repointed - so whoever
+         * could reach the bucket before the rename still can.
          */
         long grants{};
 
         /**
-         * @brief API gateway upload routes that write into the bucket.
+         * @brief API gateway upload routes that wrote into the bucket, repointed.
          */
         long routes{};
     };
 
     /**
-     * @brief A bucket being filled as a copy of another, and the job filling it.
+     * @brief A bucket made as a copy of another, whose objects are still on their way.
      *
      * @par
-     * The bucket exists already; the objects arrive behind this answer. "sourceObjects" and
-     * "sourceSize" are what there was to copy, which is what CopyJob's figures are read against.
+     * The bucket exists when this comes back - configured like the source, with its encryption
+     * key, versioning, lifecycle rules, priority, tags and internal flag - but it is empty: the
+     * objects follow in the background, as the job "jobId" names, which any instance can resume.
+     * Esm::GetCopyJob() says how that is getting on; the new bucket's own counters move as it
+     * goes, too.
      */
     struct EUCLID_CDK_API CopyBucketResult {
         std::string name;
         std::string ern;
+        std::string jobId;
 
         /**
-         * @brief What Esm::GetCopyJob() takes.
+         * @brief How many objects the source held when the copy was taken on - what "done" will
+         * roughly look like, not a promise, since the source can change while the copy runs.
          */
-        std::string jobId;
         long sourceObjects{};
+
+        /**
+         * @brief The source's size in bytes at the same moment.
+         */
         long sourceSize{};
     };
 
     /**
-     * @brief How far a bucket's copy has got.
+     * @brief How a bucket copy is getting on, or how it went.
+     *
+     * @par
+     * A finished job is kept for a week, then forgotten - after which asking for it is a 404, the
+     * same as asking for one that never existed.
      */
     struct EUCLID_CDK_API CopyJob {
         std::string jobId;
@@ -269,34 +282,56 @@ namespace Euclid::CDK::ESM {
         std::string targetErn;
 
         /**
-         * @brief CopyRunning, CopyFinished or CopyFailed.
+         * @brief "RUNNING", "FINISHED" or "FAILED". A copy that hit something it can recover from -
+         * a full disk, a database gone for a moment - stays "RUNNING", and is resumed from lastKey.
          */
         std::string state;
+
+        /**
+         * @brief Objects placed in the target so far, directory markers included.
+         */
         long copiedObjects{};
+
+        /**
+         * @brief Bytes placed in the target so far.
+         */
         long copiedSize{};
 
         /**
-         * @brief How many of them share the source's file rather than having had it duplicated.
+         * @brief Of copiedObjects, how many are hard links to the source's file rather than copies
+         * of it - free on the same file system, and the reason a copy can be fast.
          */
         long linkedObjects{};
+
+        /**
+         * @brief Objects not copied: archived ones, which have to be restored first, and those
+         * whose file could not be read.
+         */
         long skippedObjects{};
 
         /**
-         * @brief The last key dealt with.
+         * @brief The last key the copy got to. Keys are copied in order, so everything up to this
+         * one is done.
          */
         std::string lastKey;
+
         std::string started;
         std::string modified;
 
         /**
-         * @brief When it ended, or empty while it runs.
+         * @brief When it finished, empty while it runs.
          */
         std::string finished;
 
         /**
-         * @brief Why it failed, or empty.
+         * @brief Why it stopped, set only when "FAILED" - e.g. the target was deleted under it.
          */
         std::string error;
+
+        /**
+         * @brief Whether it has stopped, one way or the other.
+         */
+        [[nodiscard]] bool IsDone() const { return state == "FINISHED" || state == "FAILED"; }
     };
 
     /**
@@ -916,6 +951,18 @@ namespace Euclid::CDK::ESM {
     EUCLID_CDK_API RenameBucketResult ToRenameBucketResult(const boost::json::value &value);
 
     /**
+     * @brief Reads a copy-bucket response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API CopyBucketResult ToCopyBucketResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads a get-copy-job response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API CopyJob ToCopyJob(const boost::json::value &value);
+
+    /**
      * @brief Reads a set-bucket-internal response.
      */
     [[nodiscard]]
@@ -990,18 +1037,6 @@ namespace Euclid::CDK::ESM {
      */
     [[nodiscard]]
     EUCLID_CDK_API CreateDownloadResult ToCreateDownloadResult(const boost::json::value &value);
-
-    /**
-     * @brief Reads a copy-bucket response.
-     */
-    [[nodiscard]]
-    EUCLID_CDK_API CopyBucketResult ToCopyBucketResult(const boost::json::value &value);
-
-    /**
-     * @brief Reads a get-copy-job response.
-     */
-    [[nodiscard]]
-    EUCLID_CDK_API CopyJob ToCopyJob(const boost::json::value &value);
 
     /**
      * @brief Reads a count-objects response.

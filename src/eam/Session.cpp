@@ -170,6 +170,11 @@ namespace Euclid::CDK::EAM {
         return ToUserGroup(Json::Child(Call("create-user-group", {{"name", name}, {"description", description}}), "userGroup"));
     }
 
+    CopyUserGroupResult Session::CopyUserGroup(const std::string &nameOrErn, const std::string &newName) const {
+        // "name" takes either: the server looks the group up the way GetUserGroup() does.
+        return ToCopyUserGroupResult(Call("copy-user-group", {{"name", nameOrErn}, {"newName", newName}}));
+    }
+
     Page<UserGroup> Session::ListUserGroups(const ListOptions &options) const {
         return ToPage<UserGroup>(Call("list-user-groups", ListPayload(options, "name")), "userGroups", ToUserGroup);
     }
@@ -181,11 +186,6 @@ namespace Euclid::CDK::EAM {
                                                     ? boost::json::object{{"ern", nameOrErn}}
                                                     : boost::json::object{{"name", nameOrErn}};
         return ToUserGroup(Json::Child(Call("get-user-group", payload), "userGroup"));
-    }
-
-    CopyUserGroupResult Session::CopyUserGroup(const std::string &nameOrErn, const std::string &newName) const {
-        // One field for either, unlike get-user-group: the server tells a name from an ERN here.
-        return ToCopyUserGroupResult(Call("copy-user-group", {{"name", nameOrErn}, {"newName", newName}}));
     }
 
     void Session::AddUserToUserGroup(const std::string &userGroup, const std::string &user) const {

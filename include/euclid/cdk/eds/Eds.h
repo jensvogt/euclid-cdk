@@ -89,6 +89,52 @@ namespace Euclid::CDK::EDS {
     };
 
     /**
+     * @brief What UpdateZone() changes. Only what is set is sent, and only what is sent changes.
+     */
+    struct EUCLID_CDK_API UpdateZoneOptions {
+
+        /**
+         * @brief The new TTL, 1..MaxTtl. Not 0, unlike CreateZone(), where 0 means DefaultTtl: an
+         * update that set a zone to the default because somebody typed 0 would be a change nobody
+         * asked for, so the server refuses it.
+         */
+        std::optional<long> ttl;
+
+        /**
+         * @brief The new description. Empty clears it - which is why this is optional rather than
+         * a string whose emptiness means "leave it".
+         */
+        std::optional<std::string> description;
+    };
+
+    /**
+     * @brief What UpdateRecord() changes in a record set, without resending the rest of it.
+     *
+     * @par
+     * Removals are applied before additions, so one call can swap one value for another - which is
+     * the only way to change a CNAME's, since a CNAME has exactly one value at every moment.
+     */
+    struct EUCLID_CDK_API UpdateRecordOptions {
+
+        /**
+         * @brief The new TTL, 0..MaxTtl; 0 puts the set back on the zone's TTL.
+         */
+        std::optional<long> ttl;
+
+        /**
+         * @brief Values to add, in presentation form. One already in the set is not added twice.
+         */
+        std::vector<std::string> addValues;
+
+        /**
+         * @brief Values to remove. Each has to be in the set - compared as DNS compares it, so
+         * "Host.Example.COM." removes "host.example.com" - or the whole call is refused: a typo
+         * that removed nothing and answered "done" would leave the value still being served.
+         */
+        std::vector<std::string> removeValues;
+    };
+
+    /**
      * @brief Which records of a zone to list.
      */
     struct EUCLID_CDK_API ListRecordsOptions {
@@ -105,45 +151,6 @@ namespace Euclid::CDK::EDS {
         std::string type;
         long pageSize{10};
         long pageIndex{0};
-    };
-
-    /**
-     * @brief What UpdateZone() changes - and only what it names.
-     */
-    struct EUCLID_CDK_API UpdateZoneOptions {
-
-        /**
-         * @brief The TTL records take when they name none, from 1 to MaxTtl. Not 0 here, which on a
-         * create means DefaultTtl.
-         */
-        std::optional<long> ttl;
-
-        /**
-         * @brief What the zone is for; set to an empty string to clear it.
-         */
-        std::optional<std::string> description;
-    };
-
-    /**
-     * @brief What UpdateRecord() changes about a record set.
-     */
-    struct EUCLID_CDK_API UpdateRecordOptions {
-
-        /**
-         * @brief The set's TTL, from 0 to MaxTtl; 0 puts it back to the zone's.
-         */
-        std::optional<long> ttl;
-
-        /**
-         * @brief Values to add, in presentation form. One already in the set is not added twice.
-         */
-        std::vector<std::string> addValues;
-
-        /**
-         * @brief Values to remove, each of which has to be there. Removed before any is added, so
-         * one call can swap one address for another.
-         */
-        std::vector<std::string> removeValues;
     };
 
     /**
@@ -173,8 +180,10 @@ namespace Euclid::CDK::EDS {
      *
      * @par Record sets, not records
      * PutRecord() replaces every value at one name and type, because that is the unit DNS actually
-     * stores: three addresses for one name are one A set with three values, not three records. It is
-     * UpdateRecord() that changes part of a set. DeleteRecord() likewise removes the whole of it.
+     * stores: three addresses for one name are one A set with three values, not three records.
+     * UpdateRecord() is how one value is added to a set or taken out of it, without resending the
+     * rest - and without the race a read, a change and a PutRecord() would have with somebody else
+     * doing the same. DeleteRecord() removes the whole set.
      *
      * @par A zone you cannot see does not exist
      * Every call that names a zone answers 404 when it belongs to another account, exactly as it
@@ -248,16 +257,24 @@ namespace Euclid::CDK::EDS {
         Page<Zone> ListZones(const ListZonesOptions &options = {}) const;
 
         /**
-         * @brief Changes a zone's TTL, its description, or both.
+         * @brief Changes a zone's TTL, its description, or both - nothing else about a zone can be
+         * changed in place.
+         *
+         * @par
+         * The zone's serial moves even when only the description changed. The TTL is in the SOA,
+         * as its negative-caching field, so a TTL change is a change to what the name server answers
+         * - and secondaries go by the serial.
          *
          * @param name    the zone.
-         * @param options what changes; an unset field stays as it is.
-         * @return the zone as it now stands.
-         * @throws EuclidError if neither is named, if the ttl is out of range, or 404 if there is no
-         *         such zone, or it is not this account's.
+         * @param changes what to change; at least one of the two has to be set.
+         * @return the zone as it now is.
+         * @throws EuclidError if neither is set - said before the round trip, since the server
+         *         refuses it too.
+         * @throws ServiceError 400 if the ttl is out of range, 404 if there is no such zone or it
+         *         is not this account's.
          */
         [[nodiscard]]
-        Zone UpdateZone(const std::string &name, const UpdateZoneOptions &options) const;
+        Zone UpdateZone(const std::string &name, const UpdateZoneOptions &changes) const;
 
         /**
          * @brief Gives up a zone, and everything in it.
@@ -309,26 +326,27 @@ namespace Euclid::CDK::EDS {
                          const std::vector<std::string> &values) const;
 
         /**
-         * @brief Changes part of a record set - its TTL, values removed, values added - without
-         * resending the rest.
+         * @brief Changes part of an existing record set: its TTL, values taken out, values added.
          *
          * @par
-         * What reading a set, changing it and putting it back does, without the gap in which
-         * another writer's change is lost. Values are compared by what they mean rather than how
-         * they are typed, so "Host.Example.COM." removes "host.example.com".
+         * The set has to exist - PutRecord() is what creates one - and has to keep at least one
+         * value: emptying it is DeleteRecord()'s job, and the server refuses to read an update as a
+         * deletion. The CNAME rule holds after the change, so a CNAME's value is changed by removing
+         * the old one and adding the new one in the same call.
          *
          * @param zone    the zone the name is in.
          * @param name    the owner name, relative or absolute, or "@" for the apex.
          * @param type    which set at that name.
-         * @param options what changes; at least one of its fields.
-         * @return the record set as stored.
-         * @throws EuclidError if options names nothing, if a value to remove is not in the set, if
-         *         no value would be left - DeleteRecord() is what removes a set - or 404 if there is
-         *         no such set, since only PutRecord() creates one.
+         * @param changes what to change; at least one thing has to be named.
+         * @return the record set as it now is.
+         * @throws EuclidError if changes names nothing - said before the round trip.
+         * @throws ServiceError 400 if a value to remove is not in the set, a value is not valid for
+         *         the type, the set would be left empty or break the CNAME rule; 404 if there is no
+         *         set of that type at the name.
          */
         [[nodiscard]]
         Record UpdateRecord(const std::string &zone, const std::string &name, std::string_view type,
-                            const UpdateRecordOptions &options) const;
+                            const UpdateRecordOptions &changes) const;
 
         /**
          * @brief A page of a zone's record sets.

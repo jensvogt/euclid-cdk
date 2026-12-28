@@ -142,6 +142,67 @@ BOOST_AUTO_TEST_SUITE(EdsTest)
         BOOST_TEST(body.at("pageIndex").as_int64() == 0);
     }
 
+    // Only what is set travels - and an empty description is set: it is how one is cleared.
+    BOOST_AUTO_TEST_CASE(UpdatesOnlyWhatAZoneUpdateNames) {
+        const EdsClient client(Test::Answering(boost::json::serialize(zone())));
+
+        std::ignore = client.eds.UpdateZone("example.com", {.ttl = 600});
+        auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "update-zone");
+        BOOST_TEST(body.at("name").as_string() == "example.com");
+        BOOST_TEST(body.at("ttl").as_int64() == 600);
+        BOOST_TEST(!body.contains("description"));
+
+        std::ignore = client.eds.UpdateZone("example.com", {.description = ""});
+        body = lastBody(client.gateway).as_object();
+        BOOST_TEST(!body.contains("ttl"));
+        BOOST_REQUIRE(body.contains("description"));
+        BOOST_TEST(body.at("description").as_string() == "");
+    }
+
+    BOOST_AUTO_TEST_CASE(AZoneUpdateThatNamesNothingNeverTravels) {
+        const EdsClient client(Test::Answering(boost::json::serialize(zone())));
+        const auto before = client.gateway.Received().size();
+
+        BOOST_CHECK_THROW(std::ignore = client.eds.UpdateZone("example.com", {}), EuclidError);
+        BOOST_TEST(client.gateway.Received().size() == before);
+    }
+
+    // One address swapped for another in one call, without resending the rest of the set.
+    BOOST_AUTO_TEST_CASE(UpdatesPartOfARecordSet) {
+        const EdsClient client(Test::Answering(boost::json::serialize(record())));
+
+        const auto updated = client.eds.UpdateRecord("example.com", "www", EDS::TypeA,
+                                                     {.addValues = {"10.0.0.3"}, .removeValues = {"10.0.0.1"}});
+        BOOST_TEST(updated.name == "www.example.com");
+
+        const auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "update-record");
+        BOOST_TEST(body.at("zone").as_string() == "example.com");
+        BOOST_TEST(body.at("name").as_string() == "www");
+        BOOST_TEST(body.at("type").as_string() == "A");
+        BOOST_TEST(body.at("addValues").as_array()[0].as_string() == "10.0.0.3");
+        BOOST_TEST(body.at("removeValues").as_array()[0].as_string() == "10.0.0.1");
+        // Not named, so the set keeps its TTL - a 0 sent along would put it on the zone's.
+        BOOST_TEST(!body.contains("ttl"));
+    }
+
+    BOOST_AUTO_TEST_CASE(PutsARecordSetBackOnTheZonesTtl) {
+        const EdsClient client(Test::Answering(boost::json::serialize(record())));
+
+        std::ignore = client.eds.UpdateRecord("example.com", "www", EDS::TypeA, {.ttl = 0});
+
+        BOOST_TEST(lastBody(client.gateway).at("ttl").as_int64() == 0);
+    }
+
+    BOOST_AUTO_TEST_CASE(ARecordUpdateThatNamesNothingNeverTravels) {
+        const EdsClient client(Test::Answering(boost::json::serialize(record())));
+        const auto before = client.gateway.Received().size();
+
+        BOOST_CHECK_THROW(std::ignore = client.eds.UpdateRecord("example.com", "www", EDS::TypeA, {}), EuclidError);
+        BOOST_TEST(client.gateway.Received().size() == before);
+    }
+
     BOOST_AUTO_TEST_CASE(DeletingAZoneSaysHowMuchWentWithIt) {
         const EdsClient client(Test::Answering(R"({"deletedRecords": 12})"));
 
