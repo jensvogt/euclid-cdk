@@ -92,6 +92,41 @@ namespace Euclid::CDK::EMM {
         };
     }
 
+    InstanceSettings ToInstanceSettings(const boost::json::value &value) {
+        return {
+                .name = Json::Text(value, "name"),
+                .minInstances = Json::Number(value, "minInstances"),
+                .maxInstances = Json::Number(value, "maxInstances"),
+                .minInstancesSource = Json::Text(value, "minInstancesSource"),
+                .maxInstancesSource = Json::Text(value, "maxInstancesSource"),
+                .runningInstances = Json::Number(value, "runningInstances"),
+        };
+    }
+
+    ThreadSettings ToThreadSettings(const boost::json::value &value) {
+
+        ThreadSettings settings{
+                .name = Json::Text(value, "name"),
+                .threads = std::nullopt,
+                .source = Json::Text(value, "source"),
+                .runningInstances = Json::Number(value, "runningInstances"),
+        };
+        // Null is an answer here - "the module's own default, which is not knowable from outside" -
+        // and must not read as a pool of no threads.
+        if (Json::Child(value, "threads").is_number()) settings.threads = Json::Number(value, "threads");
+        return settings;
+    }
+
+    LogLevelSettings ToLogLevelSettings(const boost::json::value &value) {
+        return {
+                .name = Json::Text(value, "name"),
+                .logLevel = Json::Text(value, "logLevel"),
+                .effectiveLevel = Json::Text(value, "effectiveLevel"),
+                .source = Json::Text(value, "source"),
+                .channel = Json::Text(value, "channel"),
+        };
+    }
+
     Backup ToBackup(const boost::json::value &value) {
         return {
                 .name = Json::Text(value, "name"),

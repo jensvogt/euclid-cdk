@@ -3,6 +3,7 @@
 #pragma once
 
 // C++ includes
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,6 +67,37 @@ namespace Euclid::CDK::ENS {
      * "" is the one value whose meaning here is the opposite of narrow.
      */
     inline constexpr std::string_view EveryNamespace = "";
+
+    /**
+     * @brief Where an email a topic has not sent stands: waiting for its first or next attempt...
+     */
+    inline constexpr std::string_view EmailPending = "PENDING";
+
+    /**
+     * @brief ...being sent by an instance right now...
+     */
+    inline constexpr std::string_view EmailSending = "SENDING";
+
+    /**
+     * @brief ...or given up on - EmailDelivery::lastError says why.
+     */
+    inline constexpr std::string_view EmailFailed = "FAILED";
+
+    /**
+     * @brief Which of a topic's unsent emails to list.
+     */
+    struct EUCLID_CDK_API ListEmailsOptions {
+
+        /**
+         * @brief EmailPending, EmailSending or EmailFailed; empty is all three.
+         */
+        std::string status;
+
+        /**
+         * @brief How many at most; the server keeps it between 1 and 1000.
+         */
+        long limit{100};
+    };
 
     /**
      * @brief What a published message carries besides its body.
@@ -491,19 +523,61 @@ namespace Euclid::CDK::ENS {
         // -- subscriptions ----------------------------------------------------------------------
 
         /**
-         * @brief Delivers a topic's messages onward to a queue from now on.
+         * @brief Delivers a topic's messages onward from now on - to a queue, a bucket or an email
+         * address.
          *
          * @par
-         * Only COM::Queue is a target type so far, so targetErn names an EQS queue. A message
-         * published before this call is not delivered retrospectively - a subscription says what
-         * happens next.
+         * A message published before this call is not delivered retrospectively - a subscription
+         * says what happens next.
          *
          * @par
-         * Not idempotent: a second call registers a second subscription and the queue then receives
-         * every message twice, so a caller that may run twice checks ListSubscriptions() first.
+         * Safe to repeat: the same topic, type and target are one subscription, and subscribing
+         * again keeps its status - and its filter, unless this call names one.
+         *
+         * @param topicErn   the topic.
+         * @param targetErn  a queue's ERN for COM::Queue, a bucket's for COM::Bucket, and the
+         * address itself for COM::Email.
+         * @param targetType COM::Queue, COM::Bucket or COM::Email.
+         * @param filter     message attribute name to the regular expression its **whole** value
+         * has to match. Every one named has to match, so two narrow twice, and a message without a
+         * named attribute does not match. Empty delivers everything to a new subscription, and
+         * leaves an existing one's filter alone - SetSubscriptionFilter() removes it.
+         * @throws ServiceError 400 if the target does not fit the type, if the installation does not
+         * send to that address, or if an expression does not compile; 403 for a bucket the caller
+         * may not put objects into; 404 if there is no such topic or target.
          */
         [[nodiscard]]
-        COM::SubscribeResult Subscribe(const std::string &topicErn, const std::string &targetErn, const std::string &targetType = std::string(COM::Queue)) const;
+        COM::SubscribeResult Subscribe(const std::string &topicErn, const std::string &targetErn, const std::string &targetType = std::string(COM::Queue),
+                                       const std::map<std::string, std::string> &filter = {}) const;
+
+        /**
+         * @brief Switches one subscription off, or on again, leaving the topic and its other
+         * subscriptions alone.
+         *
+         * @par
+         * Unlike StopTopic(), nothing is held: what is published while a subscription is inactive
+         * is not delivered to it later.
+         *
+         * @param ern    the subscription's own ERN.
+         * @param status COM::SubscriptionActive or COM::SubscriptionInactive.
+         * @return the subscription as it now is.
+         * @throws ServiceError 404 if there is no such subscription.
+         */
+        [[nodiscard]]
+        COM::Subscription SetSubscriptionStatus(const std::string &ern, const std::string &status) const;
+
+        /**
+         * @brief Replaces one subscription's filter. An empty one removes it, and everything is
+         * delivered again.
+         *
+         * @param ern    the subscription's own ERN.
+         * @param filter as for Subscribe(); replaced rather than merged.
+         * @return the subscription as it now is.
+         * @throws ServiceError 400 if an expression does not compile, 404 if there is no such
+         * subscription.
+         */
+        [[nodiscard]]
+        COM::Subscription SetSubscriptionFilter(const std::string &ern, const std::map<std::string, std::string> &filter) const;
 
         /**
          * @brief Removes a subscription, by the ERN Subscribe() answered with - not the topic's, and
@@ -516,6 +590,21 @@ namespace Euclid::CDK::ENS {
          */
         [[nodiscard]]
         std::vector<COM::Subscription> ListSubscriptions(const std::string &topicErn) const;
+
+        /**
+         * @brief What a topic's COM::Email subscriptions have not sent.
+         *
+         * @par
+         * One entry per address, so a message to three of them is three. An email that went out is
+         * not kept, which makes an empty answer the healthy one: this is where a backlog or a
+         * failure shows. It carries no bodies - those are the topic's messages, which
+         * ListMessages() shows.
+         *
+         * @throws ServiceError 400 if the status is not one of the three, 404 if there is no such
+         * topic.
+         */
+        [[nodiscard]]
+        std::vector<EmailDelivery> ListEmails(const std::string &topicErn, const ListEmailsOptions &options = {}) const;
 
         // -- monitoring -------------------------------------------------------------------------
 

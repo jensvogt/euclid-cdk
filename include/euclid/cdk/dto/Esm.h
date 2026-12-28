@@ -218,6 +218,11 @@ namespace Euclid::CDK::ESM {
         std::string name;
         std::string ern;
         long objects{};
+
+        /**
+         * @brief Subscriptions repointed: the bucket's own, and those of topics that store their
+         * messages in it.
+         */
         long subscriptions{};
 
         /**
@@ -327,6 +332,23 @@ namespace Euclid::CDK::ESM {
          * @brief Whether it has stopped, one way or the other.
          */
         [[nodiscard]] bool IsDone() const { return state == "FINISHED" || state == "FAILED"; }
+    };
+
+    /**
+     * @brief A count of a bucket's objects, and how it was arrived at.
+     */
+    struct EUCLID_CDK_API ObjectCount {
+        std::string ern;
+        std::string prefix;
+        std::string matchType;
+        bool includeDirectories{};
+        long count{};
+
+        /**
+         * @brief CountedByCounter for the bucket's running total, which answers for the whole
+         * bucket; CountedByCount when the objects themselves were counted.
+         */
+        std::string source;
     };
 
     /**
@@ -458,6 +480,11 @@ namespace Euclid::CDK::ESM {
         std::string prefix;
         long objects{};
         bool background{};
+
+        /**
+         * @brief How the prefix was matched, as the request said it.
+         */
+        std::string matchType;
     };
 
     /**
@@ -582,6 +609,11 @@ namespace Euclid::CDK::ESM {
         std::string ern;
         std::string name;
         bool versioning{};
+
+        /**
+         * @brief How many versions a key keeps behind its current object; 0 keeps them all.
+         */
+        long maxVersions{};
     };
 
     /**
@@ -635,6 +667,11 @@ namespace Euclid::CDK::ESM {
         bool versioning{};
         std::vector<ObjectVersion> versions;
         long total{};
+
+        /**
+         * @brief How many versions a key keeps behind its current object; 0 keeps them all.
+         */
+        long maxVersions{};
     };
 
     /**
@@ -1000,5 +1037,11 @@ namespace Euclid::CDK::ESM {
      */
     [[nodiscard]]
     EUCLID_CDK_API CreateDownloadResult ToCreateDownloadResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads a count-objects response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API ObjectCount ToObjectCount(const boost::json::value &value);
 
 }// namespace Euclid::CDK::ESM

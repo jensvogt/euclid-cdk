@@ -142,6 +142,8 @@ namespace Euclid::CDK::COM {
                 .targetErn = Json::Text(value, "targetErn"),
                 .created = Json::Text(value, "created"),
                 .modified = Json::Text(value, "modified"),
+                .status = Json::Text(value, "status"),
+                .filter = Json::StringMap(value, "filter"),
         };
     }
 
@@ -151,6 +153,8 @@ namespace Euclid::CDK::COM {
                 .sourceErn = Json::Text(value, "sourceErn"),
                 .type = Json::Text(value, "type"),
                 .targetErn = Json::Text(value, "targetErn"),
+                .status = Json::Text(value, "status"),
+                .filter = Json::StringMap(value, "filter"),
         };
     }
 

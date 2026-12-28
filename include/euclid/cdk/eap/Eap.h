@@ -161,6 +161,15 @@ namespace Euclid::CDK::EAP {
          * @brief Labels placement can select on.
          */
         std::map<std::string, std::string> labels;
+
+        /**
+         * @brief Whether the worker has just started, and so runs nothing yet.
+         *
+         * @par
+         * Closes the job runs its previous process left open on this node as JobLost. Leave it false
+         * when registering again because the manager forgot the node: those instances still run.
+         */
+        bool starting{false};
     };
 
     /**
@@ -215,6 +224,54 @@ namespace Euclid::CDK::EAP {
          */
         long httpPort{};
         long pid{};
+
+        /**
+         * @brief How the process exited, in words, when it has. Kept as JobRun::exit.
+         */
+        std::string exit;
+    };
+
+    /**
+     * @brief How a run of a job ended - see JobRun::state.
+     */
+    inline constexpr std::string_view JobCompleted = "COMPLETED";
+    inline constexpr std::string_view JobCrashed = "CRASHED";
+    inline constexpr std::string_view JobOomKilled = "OOM_KILLED";
+    inline constexpr std::string_view JobStopped = "STOPPED";
+
+    /**
+     * @brief The worker running it went away, so how it ended was not seen.
+     */
+    inline constexpr std::string_view JobLost = "LOST";
+
+    /**
+     * @brief Which applications to list, beyond what their ID is matched against.
+     */
+    struct EUCLID_CDK_API ListApplicationsOptions {
+
+        /**
+         * @brief How the prefix is matched: MatchPrefix, MatchEndsWith, MatchContains or MatchRegex;
+         * empty is MatchPrefix.
+         */
+        std::string matchType;
+
+        /**
+         * @brief Only TypeProcess or only TypeJob; empty is both.
+         */
+        std::string type;
+    };
+
+    /**
+     * @brief Which page of a job's runs to read.
+     */
+    struct EUCLID_CDK_API ListJobRunsOptions {
+
+        /**
+         * @brief How many at most; 0 is every run on record, which for a job firing every minute is
+         * a large answer.
+         */
+        long pageSize{50};
+        long pageIndex{0};
     };
 
     /**
@@ -640,15 +697,49 @@ namespace Euclid::CDK::EAP {
          * @par
          * A plain list rather than a page: EAP answers with every match at once, since an
          * installation has tens of applications rather than thousands.
+         *
+         * @param prefix  what the application's ID is matched against.
+         * @param options how it is matched, and which type of application is wanted.
          */
         [[nodiscard]]
-        std::vector<Application> ListApplications(const std::string &prefix = {}) const;
+        std::vector<Application> ListApplications(const std::string &prefix = {}, const ListApplicationsOptions &options = {}) const;
 
         /**
          * @brief One application, by its ID, with the instances that are answering for it.
          */
         [[nodiscard]]
         Application GetApplication(const std::string &applicationId) const;
+
+        /**
+         * @brief When a job ran, how long it took and how it ended - one entry per run, newest
+         * first.
+         *
+         * @par
+         * Kept for a while rather than for good - ninety days unless the installation says
+         * otherwise - and deleted with the application.
+         *
+         * @throws ServiceError 404 if there is no such application.
+         */
+        [[nodiscard]]
+        JobRuns ListJobRuns(const std::string &applicationId, const ListJobRunsOptions &options = {}) const;
+
+        /**
+         * @brief Removes one run from a job's history.
+         *
+         * @param applicationId the job.
+         * @param runId         the run, from JobRun::runId.
+         * @throws ServiceError 404 if there is no such run, 409 if it has not ended yet.
+         */
+        void DeleteJobRun(const std::string &applicationId, const std::string &runId) const;
+
+        /**
+         * @brief Removes every run that has ended from a job's history. One still running stays, so
+         * that its end has an entry to close.
+         *
+         * @return how many went.
+         * @throws ServiceError 404 if there is no such application.
+         */
+        long ClearJobHistory(const std::string &applicationId) const;
 
         /**
          * @brief Sets the memory and CPU ceilings one instance runs under.

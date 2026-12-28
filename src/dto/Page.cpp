@@ -5,6 +5,15 @@
 
 namespace Euclid::CDK {
 
+    PageOptions::operator ListOptions() const {
+        return {.prefix = {},
+                .matchType = {},
+                .pageSize = pageSize,
+                .pageIndex = pageIndex,
+                .sortColumn = sortColumn,
+                .sortDirection = sortDirection};
+    }
+
     boost::json::object PagePayload(const PageOptions &options, const std::string &defaultSortColumn) {
         return {
                 {"pageSize", options.pageSize},

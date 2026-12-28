@@ -60,6 +60,24 @@ namespace Euclid::CDK::COM {
     inline constexpr std::string_view Topic = "SNS";
 
     /**
+     * @brief ...or, from a topic only, an ESM bucket: each message is stored in it as an object.
+     */
+    inline constexpr std::string_view Bucket = "ESM";
+
+    /**
+     * @brief ...or, from a topic only, an email address - the one target that is not a euclid
+     * resource, so what stands where an ERN would is the address itself.
+     */
+    inline constexpr std::string_view Email = "EMAIL";
+
+    /**
+     * @brief Whether a topic's subscription delivers. Nothing is kept for an inactive one: what is
+     * published meanwhile never reaches it - see ENS::Ens::SetSubscriptionStatus().
+     */
+    inline constexpr std::string_view SubscriptionActive = "ACTIVE";
+    inline constexpr std::string_view SubscriptionInactive = "INACTIVE";
+
+    /**
      * @brief A typed value: what it is, and what it holds.
      *
      * @par
@@ -172,7 +190,7 @@ namespace Euclid::CDK::COM {
      * @par
      * One shape for both modules that have them: a bucket's events going to a queue (ESM) and a
      * topic's messages going to a queue (ENS) differ in what is delivered, not in how the
-     * instruction is described. "type" is Queue or Topic, and "ern" is the subscription's own -
+     * instruction is described. "type" is Queue, Topic, Bucket or Email, and "ern" is the subscription's own -
      * which is what removing it takes.
      */
     struct EUCLID_CDK_API Subscription {
@@ -182,6 +200,18 @@ namespace Euclid::CDK::COM {
         std::string targetErn;
         std::string created;
         std::string modified;
+
+        /**
+         * @brief SubscriptionActive or SubscriptionInactive. Empty on a bucket's subscription,
+         * which carries neither this nor a filter.
+         */
+        std::string status;
+
+        /**
+         * @brief Message attribute name to the regular expression its whole value has to match;
+         * empty delivers everything.
+         */
+        std::map<std::string, std::string> filter;
     };
 
     /**
@@ -193,6 +223,19 @@ namespace Euclid::CDK::COM {
         std::string sourceErn;
         std::string type;
         std::string targetErn;
+
+        /**
+         * @brief SubscriptionActive for a new subscription. Subscribing again leaves the status as
+         * it was, so SubscriptionInactive says nothing is delivered until it is activated. Empty on a bucket's subscription,
+         * which carries neither this nor a filter.
+         */
+        std::string status;
+
+        /**
+         * @brief Message attribute name to the regular expression its whole value has to match;
+         * empty delivers everything.
+         */
+        std::map<std::string, std::string> filter;
     };
 
     /**

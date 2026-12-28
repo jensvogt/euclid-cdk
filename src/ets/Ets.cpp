@@ -79,9 +79,12 @@ namespace Euclid::CDK::ETS {
         return Server("update-server", payload);
     }
 
-    std::vector<TransferServer> Ets::ListServers(const std::string &prefix) const {
+    std::vector<TransferServer> Ets::ListServers(const std::string &prefix, const std::string &matchType) const {
+        boost::json::object payload{{"prefix", prefix}};
+        if (!matchType.empty()) payload["matchType"] = matchType;
+
         std::vector<TransferServer> servers;
-        for (const auto &document: Json::Documents(Call("list-servers", {{"prefix", prefix}}), "servers")) {
+        for (const auto &document: Json::Documents(Call("list-servers", payload), "servers")) {
             servers.push_back(ToTransferServer(document));
         }
         return servers;

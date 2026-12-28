@@ -239,6 +239,14 @@ namespace Euclid::CDK::EAM {
         return ToPage<EAM::Namespace>(Call("list-namespaces", payload), "namespaces", ToNamespace);
     }
 
+    EAM::Namespace Session::GetNamespace(const std::string &accountId, const std::string &name) const {
+        return ToNamespace(Json::Child(Call("get-namespace", {{"accountId", accountId}, {"name", name}}), "namespace"));
+    }
+
+    EAM::Namespace Session::GetNamespace(const std::string &ern) const {
+        return ToNamespace(Json::Child(Call("get-namespace", {{"ern", ern}}), "namespace"));
+    }
+
     void Session::DeleteNamespace(const std::string &accountId, const std::string &name) const {
         std::ignore = Call("delete-namespace", {{"accountId", accountId}, {"name", name}});
     }

@@ -141,6 +141,7 @@ namespace Euclid::CDK::EAG {
         // "namespace" on the wire, as in EAP and ETS.
         put(payload, "namespace", options.nameSpace);
         put(payload, "active", options.active);
+        put(payload, "allowedSources", options.allowedSources);
     }
 
     Route Eag::SetRouteActive(const std::string &routeId, const bool active) const {
@@ -163,12 +164,33 @@ namespace Euclid::CDK::EAG {
         return routes;
     }
 
+    long Eag::GetRouteCount(const std::string &prefix, const std::string &matchType) const {
+        boost::json::object payload{{"prefix", prefix}};
+        putIfSet(payload, "matchType", matchType);
+        return NumberOf("get-route-count", payload, "count");
+    }
+
     Route Eag::GetRoute(const std::string &routeId) const {
         return RouteOf("get-route", {{"routeId", routeId}});
     }
 
     ListenersResult Eag::ListListeners() const {
         return ToListenersResult(Call("list-listeners"));
+    }
+
+    // -- who may reach a route ------------------------------------------------------------------------
+
+    AllowedSources Eag::ListAllowedSources(const std::string &routeId) const {
+        return ToAllowedSources(Call("list-allowed-sources", {{"routeId", routeId}}));
+    }
+
+    AllowedSources Eag::AddAllowedSources(const std::string &routeId, const std::vector<std::string> &sources) const {
+        return ToAllowedSources(Call("add-allowed-source", {{"routeId", routeId}, {"sources", stringsOf(sources)}}));
+    }
+
+    AllowedSources Eag::RemoveAllowedSources(const std::string &routeId, const std::vector<std::string> &sources, const bool open) const {
+        const boost::json::object payload{{"routeId", routeId}, {"sources", stringsOf(sources)}, {"open", open}};
+        return ToAllowedSources(Call("remove-allowed-source", payload));
     }
 
     // -- monitoring ---------------------------------------------------------------------------------
@@ -191,6 +213,7 @@ namespace Euclid::CDK::EAG {
         putIfSet(payload, "authentication", options.authentication);
         putIfSet(payload, "namespace", options.nameSpace);
         putIfSet(payload, "region", options.region);
+        if (!options.allowedSources.empty()) payload["allowedSources"] = stringsOf(options.allowedSources);
     }
 
 }// namespace Euclid::CDK::EAG

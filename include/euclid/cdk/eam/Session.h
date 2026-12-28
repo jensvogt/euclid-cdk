@@ -677,6 +677,27 @@ namespace Euclid::CDK::EAM {
         Page<EAM::Namespace> ListNamespaces(const std::string &accountId, const ListOptions &options = {}) const;
 
         /**
+         * @brief One namespace, by the account that owns it and its name.
+         *
+         * @par
+         * Both, because a name is unique only within its account. A namespace the caller may not
+         * see is a 404 exactly like one that does not exist, so that asking cannot be used to find
+         * out which namespaces an account has.
+         *
+         * @param accountId the owning account.
+         * @param name      the namespace's name.
+         * @throws ServiceError 404 if there is no such namespace, or the caller may not see it.
+         */
+        [[nodiscard]]
+        EAM::Namespace GetNamespace(const std::string &accountId, const std::string &name) const;
+
+        /**
+         * @brief The same, by the namespace's ERN, which carries both.
+         */
+        [[nodiscard]]
+        EAM::Namespace GetNamespace(const std::string &ern) const;
+
+        /**
          * @brief Deletes a namespace. Requires admin rights on the account, and no grants may
          * remain.
          *

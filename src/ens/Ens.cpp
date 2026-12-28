@@ -10,6 +10,20 @@
 
 namespace Euclid::CDK::ENS {
 
+    namespace {
+
+        /**
+         * @brief A subscription's filter as the server reads it: an object of strings, which is
+         * {} rather than null when there is nothing in it.
+         */
+        boost::json::object filterOf(const std::map<std::string, std::string> &filter) {
+            boost::json::object json;
+            for (const auto &[name, pattern]: filter) json[name] = pattern;
+            return json;
+        }
+
+    }// namespace
+
     Ens::Ens(const EAM::Session &session) : ModuleClient(session, std::string(ENS::Target)) {}
 
     // -- topics -------------------------------------------------------------------------------------
@@ -168,9 +182,21 @@ namespace Euclid::CDK::ENS {
 
     // -- subscriptions ------------------------------------------------------------------------------
 
-    COM::SubscribeResult Ens::Subscribe(const std::string &topicErn, const std::string &targetErn, const std::string &targetType) const {
-        const boost::json::object payload{{"sourceErn", topicErn}, {"type", targetType}, {"targetErn", targetErn}};
+    COM::SubscribeResult Ens::Subscribe(const std::string &topicErn, const std::string &targetErn, const std::string &targetType,
+                                        const std::map<std::string, std::string> &filter) const {
+        boost::json::object payload{{"sourceErn", topicErn}, {"type", targetType}, {"targetErn", targetErn}};
+        if (!filter.empty()) payload["filter"] = filterOf(filter);
         return COM::ToSubscribeResult(Call("subscribe", payload));
+    }
+
+    COM::Subscription Ens::SetSubscriptionStatus(const std::string &ern, const std::string &status) const {
+        return COM::ToSubscription(Call("set-subscription-status", {{"ern", ern}, {"status", status}}));
+    }
+
+    COM::Subscription Ens::SetSubscriptionFilter(const std::string &ern, const std::map<std::string, std::string> &filter) const {
+        // Sent even when empty, unlike Subscribe() above: here {} is the instruction to remove the
+        // filter, and a request without the field is refused.
+        return COM::ToSubscription(Call("set-subscription-filter", {{"ern", ern}, {"filter", filterOf(filter)}}));
     }
 
     void Ens::Unsubscribe(const std::string &ern) const {
@@ -183,6 +209,15 @@ namespace Euclid::CDK::ENS {
             subscriptions.push_back(COM::ToSubscription(document));
         }
         return subscriptions;
+    }
+
+    std::vector<EmailDelivery> Ens::ListEmails(const std::string &topicErn, const ListEmailsOptions &options) const {
+        const boost::json::object payload{{"topicErn", topicErn}, {"status", options.status}, {"limit", options.limit}};
+        std::vector<EmailDelivery> emails;
+        for (const auto &document: Json::Documents(Call("list-emails", payload), "emails")) {
+            emails.push_back(ToEmailDelivery(document));
+        }
+        return emails;
     }
 
     // -- monitoring ---------------------------------------------------------------------------------

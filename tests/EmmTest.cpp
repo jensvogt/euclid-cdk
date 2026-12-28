@@ -374,3 +374,50 @@ BOOST_AUTO_TEST_SUITE(EmmArchiveTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EmmSettingsTest)
+
+    BOOST_AUTO_TEST_CASE(ReadsTheServerVersion) {
+        const EmmClient client(Test::Answering(R"({"version": "2.6.13"})"));
+
+        BOOST_TEST(client.emm.GetServerVersion() == "2.6.13");
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "get-server-version");
+    }
+
+    BOOST_AUTO_TEST_CASE(SaysWhereEachLimitCameFrom) {
+        const EmmClient client(Test::Answering(R"({"name": "esm", "minInstances": 2, "maxInstances": 8,
+                                                   "minInstancesSource": "set-instances",
+                                                   "maxInstancesSource": "configuration", "runningInstances": 3})"));
+
+        const auto settings = client.emm.GetInstances("esm");
+        BOOST_TEST(settings.minInstances == 2L);
+        BOOST_TEST(settings.maxInstances == 8L);
+        BOOST_TEST(settings.minInstancesSource == std::string(EMM::SourceSetInstances));
+        BOOST_TEST(settings.maxInstancesSource == std::string(EMM::SourceConfiguration));
+        BOOST_TEST(settings.runningInstances == 3L);
+        BOOST_TEST(lastBody(client.gateway).at("name").as_string() == "esm");
+    }
+
+    // The server answers null for a default it cannot know, and that is not a pool of no threads.
+    BOOST_AUTO_TEST_CASE(TellsAnUnknownThreadCountFromNone) {
+        const EmmClient unknown(Test::Answering(R"({"name": "esm", "threads": null, "source": "module default", "runningInstances": 1})"));
+        const auto settings = unknown.emm.GetThreads("esm");
+        BOOST_TEST(!settings.threads.has_value());
+        BOOST_TEST(settings.source == std::string(EMM::SourceModuleDefault));
+
+        const EmmClient known(Test::Answering(R"({"name": "esm", "threads": 16, "source": "set-threads"})"));
+        BOOST_TEST(known.emm.GetThreads("esm").threads.value() == 16L);
+    }
+
+    BOOST_AUTO_TEST_CASE(ReadsTheLevelInEffectBesideTheOneRecorded) {
+        const EmmClient client(Test::Answering(R"({"name": "esm", "logLevel": "", "effectiveLevel": "info",
+                                                   "source": "configuration", "channel": "module.esm"})"));
+
+        const auto settings = client.emm.GetLogLevel("esm");
+        BOOST_TEST(settings.logLevel.empty());
+        BOOST_TEST(settings.effectiveLevel == "info");
+        BOOST_TEST(settings.source == std::string(EMM::SourceConfiguration));
+        BOOST_TEST(settings.channel == "module.esm");
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

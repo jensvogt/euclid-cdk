@@ -3,6 +3,7 @@
 #pragma once
 
 // C++ includes
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -192,6 +193,73 @@ namespace Euclid::CDK::EMM {
     };
 
     /**
+     * @brief The instance limits in force for one module, and where each came from.
+     */
+    struct EUCLID_CDK_API InstanceSettings {
+        std::string name;
+        long minInstances{};
+        long maxInstances{};
+
+        /**
+         * @brief SourceSetInstances when it was asked for at runtime, SourceConfiguration otherwise.
+         */
+        std::string minInstancesSource;
+        std::string maxInstancesSource;
+
+        /**
+         * @brief How many run now, which the manager keeps within the limits.
+         */
+        long runningInstances{};
+    };
+
+    /**
+     * @brief How many worker threads a module's processes run, and what decided it.
+     */
+    struct EUCLID_CDK_API ThreadSettings {
+        std::string name;
+
+        /**
+         * @brief The count, or unset when neither SetThreads() nor the configuration says anything:
+         * the default is then compiled into the module, and the server says so rather than guess.
+         */
+        std::optional<long> threads;
+
+        /**
+         * @brief SourceSetThreads, SourceConfiguration or SourceModuleDefault.
+         */
+        std::string source;
+
+        /**
+         * @brief How many instances run now. One started before the last SetThreads() keeps the old
+         * count until the manager has cycled it.
+         */
+        long runningInstances{};
+    };
+
+    /**
+     * @brief What a module logs at, and what decided it.
+     */
+    struct EUCLID_CDK_API LogLevelSettings {
+        std::string name;
+
+        /**
+         * @brief What SetLogLevel() recorded, or empty when nothing is.
+         */
+        std::string logLevel;
+
+        /**
+         * @brief The level its output is passed on at, whoever set it.
+         */
+        std::string effectiveLevel;
+
+        /**
+         * @brief SourceSetLogLevel or SourceConfiguration.
+         */
+        std::string source;
+        std::string channel;
+    };
+
+    /**
      * @brief What a start, stop or restart was recorded as.
      *
      * @par
@@ -351,5 +419,23 @@ namespace Euclid::CDK::EMM {
      */
     [[nodiscard]]
     EUCLID_CDK_API ModuleStateResult ToModuleStateResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads a get-instances response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API InstanceSettings ToInstanceSettings(const boost::json::value &value);
+
+    /**
+     * @brief Reads a get-threads response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API ThreadSettings ToThreadSettings(const boost::json::value &value);
+
+    /**
+     * @brief Reads a get-log-level response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API LogLevelSettings ToLogLevelSettings(const boost::json::value &value);
 
 }// namespace Euclid::CDK::EMM

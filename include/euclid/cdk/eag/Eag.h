@@ -157,6 +157,13 @@ namespace Euclid::CDK::EAG {
          * @brief Whether the gateway serves this route from the moment it is created.
          */
         bool active{true};
+
+        /**
+         * @brief The addresses and CIDR networks this route accepts requests from, e.g.
+         * "10.0.0.0/8"; empty is every address. One that is not a network is refused rather than
+         * dropped.
+         */
+        std::vector<std::string> allowedSources;
     };
 
     /**
@@ -270,6 +277,13 @@ namespace Euclid::CDK::EAG {
          * shorter.
          */
         std::optional<bool> active;
+
+        /**
+         * @brief The whole list of addresses and networks the route accepts requests from. An empty
+         * one opens it to every address. AddAllowedSources() and RemoveAllowedSources() change
+         * single entries.
+         */
+        std::optional<std::vector<std::string>> allowedSources;
     };
 
     /**
@@ -492,6 +506,12 @@ namespace Euclid::CDK::EAG {
         std::vector<Route> ListRoutes(const std::string &prefix = "", const std::string &matchType = "") const;
 
         /**
+         * @brief How many routes ListRoutes() would answer with, without sending them.
+         */
+        [[nodiscard]]
+        long GetRouteCount(const std::string &prefix = "", const std::string &matchType = "") const;
+
+        /**
          * @brief One route, described exactly as a listing describes each of its own.
          *
          * @throws ServiceError 404 if this namespace has no route of that ID.
@@ -511,6 +531,42 @@ namespace Euclid::CDK::EAG {
          */
         [[nodiscard]]
         ListenersResult ListListeners() const;
+
+        // -- who may reach a route ----------------------------------------------------------------
+
+        /**
+         * @brief The addresses one route accepts requests from.
+         *
+         * @throws ServiceError 404 if there is no such route.
+         */
+        [[nodiscard]]
+        AllowedSources ListAllowedSources(const std::string &routeId) const;
+
+        /**
+         * @brief Adds addresses or CIDR networks to a route's list. One already there is no error.
+         *
+         * @par
+         * **The first entry closes the route to everybody else**: an empty list is open to every
+         * address, and one with a single entry to that entry alone.
+         *
+         * @throws ServiceError 400 if an entry is not an address or network, in which case none is
+         * added; 404 if there is no such route.
+         */
+        [[nodiscard]]
+        AllowedSources AddAllowedSources(const std::string &routeId, const std::vector<std::string> &sources) const;
+
+        /**
+         * @brief Removes entries from a route's list - all of the named ones, or none.
+         *
+         * @param routeId the route.
+         * @param sources the entries, each of which has to be listed.
+         * @param open    whether the last entry may go. Without it that is refused, because an empty
+         * list opens the route to every address.
+         * @throws ServiceError 404 if there is no such route or an entry is not listed, 409 if
+         * nothing would be left and open is false.
+         */
+        [[nodiscard]]
+        AllowedSources RemoveAllowedSources(const std::string &routeId, const std::vector<std::string> &sources, bool open = false) const;
 
         // -- monitoring -------------------------------------------------------------------------
 

@@ -33,6 +33,7 @@ namespace Euclid::CDK::ESM {
                 .ern = Json::Text(value, "ern"),
                 .name = Json::Text(value, "name"),
                 .versioning = Json::Flag(value, "versioning"),
+                .maxVersions = Json::Number(value, "maxVersions"),
         };
     }
 
@@ -59,6 +60,7 @@ namespace Euclid::CDK::ESM {
                 .versioning = Json::Flag(value, "versioning"),
                 .versions = {},
                 .total = Json::Number(value, "total"),
+                .maxVersions = Json::Number(value, "maxVersions"),
         };
         for (const auto &document: Json::Documents(value, "versions")) {
             versions.versions.push_back(ToObjectVersion(document));
@@ -250,6 +252,17 @@ namespace Euclid::CDK::ESM {
         };
     }
 
+    ObjectCount ToObjectCount(const boost::json::value &value) {
+        return {
+                .ern = Json::Text(value, "ern"),
+                .prefix = Json::Text(value, "prefix"),
+                .matchType = Json::Text(value, "matchType"),
+                .includeDirectories = Json::Flag(value, "includeDirectories"),
+                .count = Json::Number(value, "count"),
+                .source = Json::Text(value, "source"),
+        };
+    }
+
     SetBucketInternalResult ToSetBucketInternalResult(const boost::json::value &value) {
         return {
                 .ern = Json::Text(value, "ern"),
@@ -314,6 +327,7 @@ namespace Euclid::CDK::ESM {
                 .prefix = Json::Text(value, "prefix"),
                 .objects = Json::Number(value, "objects"),
                 .background = Json::Flag(value, "async"),
+                .matchType = Json::Text(value, "matchType"),
         };
     }
 

@@ -10,6 +10,19 @@
 
 namespace Euclid::CDK::EDS {
 
+    namespace {
+
+        /**
+         * @brief A JSON array of strings, for the payload fields that take a list.
+         */
+        boost::json::array stringsOf(const std::vector<std::string> &values) {
+            boost::json::array array;
+            for (const auto &value: values) array.emplace_back(value);
+            return array;
+        }
+
+    }// namespace
+
     Eds::Eds(const EAM::Session &session) : ModuleClient(session, std::string(EDS::Target)) {}
 
     Zone Eds::CreateZone(const std::string &name, const long ttl, const std::string &description) const {
@@ -63,17 +76,12 @@ namespace Euclid::CDK::EDS {
                               "what removes one");
         }
 
-        boost::json::array array;
-        for (const auto &value: values) {
-            array.emplace_back(value);
-        }
-
         const boost::json::object payload{
                 {"zone", zone},
                 {"name", name},
                 {"type", type},
                 {"ttl", ttl},
-                {"values", array},
+                {"values", stringsOf(values)},
         };
         return ToRecord(Call("put-record", payload));
     }

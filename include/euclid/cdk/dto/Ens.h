@@ -326,4 +326,47 @@ namespace Euclid::CDK::ENS {
     [[nodiscard]]
     EUCLID_CDK_API MessageCount ToMessageCount(const boost::json::value &value);
 
+    /**
+     * @brief One email a topic's subscription has not sent.
+     */
+    struct EUCLID_CDK_API EmailDelivery {
+        std::string emailId;
+
+        /**
+         * @brief The topic message it carries.
+         */
+        std::string messageId;
+        std::string subscriptionErn;
+        std::string recipient;
+        std::string subject;
+
+        /**
+         * @brief EmailPending, EmailSending or EmailFailed.
+         */
+        std::string status;
+        long attempts{};
+
+        /**
+         * @brief What the last attempt failed with, or empty if none has.
+         */
+        std::string lastError;
+        std::string created;
+
+        /**
+         * @brief When it is tried again. Only on a pending one, and empty otherwise.
+         */
+        std::string nextAttemptAt;
+
+        /**
+         * @brief When it stops being kept, or empty while nothing is scheduled to remove it.
+         */
+        std::string expireAt;
+    };
+
+    /**
+     * @brief Reads one entry of a list-emails response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API EmailDelivery ToEmailDelivery(const boost::json::value &value);
+
 }// namespace Euclid::CDK::ENS

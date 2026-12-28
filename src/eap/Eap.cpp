@@ -178,9 +178,14 @@ namespace Euclid::CDK::EAP {
         return ToRestartResult(Call("restart-application", {{"applicationId", applicationId}}));
     }
 
-    std::vector<Application> Eap::ListApplications(const std::string &prefix) const {
+    std::vector<Application> Eap::ListApplications(const std::string &prefix, const ListApplicationsOptions &options) const {
+
+        boost::json::object payload{{"prefix", prefix}};
+        if (!options.matchType.empty()) payload["matchType"] = options.matchType;
+        if (!options.type.empty()) payload["type"] = options.type;
+
         std::vector<Application> applications;
-        for (const auto &document: Json::Documents(Call("list-applications", {{"prefix", prefix}}), "applications")) {
+        for (const auto &document: Json::Documents(Call("list-applications", payload), "applications")) {
             applications.push_back(ToApplication(document));
         }
         return applications;
@@ -188,6 +193,23 @@ namespace Euclid::CDK::EAP {
 
     Application Eap::GetApplication(const std::string &applicationId) const {
         return ApplicationOf("get-application", {{"applicationId", applicationId}});
+    }
+
+    JobRuns Eap::ListJobRuns(const std::string &applicationId, const ListJobRunsOptions &options) const {
+        const boost::json::object payload{
+                {"applicationId", applicationId},
+                {"pageSize", options.pageSize},
+                {"pageIndex", options.pageIndex},
+        };
+        return ToJobRuns(Call("list-job-runs", payload));
+    }
+
+    void Eap::DeleteJobRun(const std::string &applicationId, const std::string &runId) const {
+        std::ignore = Call("delete-job-run", {{"applicationId", applicationId}, {"runId", runId}});
+    }
+
+    long Eap::ClearJobHistory(const std::string &applicationId) const {
+        return NumberOf("clear-job-history", {{"applicationId", applicationId}}, "removed");
     }
 
     Application Eap::SetApplicationLimits(const std::string &applicationId, const ApplicationLimitOptions &options) const {
@@ -314,7 +336,7 @@ namespace Euclid::CDK::EAP {
         boost::json::object labels;
         for (const auto &[key, value]: options.labels) labels[key] = value;
 
-        const boost::json::object payload{
+        boost::json::object payload{
                 {"node", node},
                 {"address", options.address},
                 {"version", options.version},
@@ -322,6 +344,8 @@ namespace Euclid::CDK::EAP {
                 {"arch", options.arch},
                 {"labels", std::move(labels)},
         };
+        if (options.starting) payload["starting"] = true;
+
         return ToNodeRegistration(Call("register-node", payload));
     }
 
@@ -370,6 +394,7 @@ namespace Euclid::CDK::EAP {
         if (!options.state.empty()) payload["state"] = options.state;
         if (!options.startedAt.empty()) payload["startedAt"] = options.startedAt;
         if (!options.host.empty()) payload["host"] = options.host;
+        if (!options.exit.empty()) payload["exit"] = options.exit;
 
         std::ignore = Call("report-node-instance", payload);
     }

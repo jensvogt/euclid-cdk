@@ -5,6 +5,7 @@
 // C++ includes
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -180,6 +181,45 @@ namespace Euclid::CDK::ESM {
     struct EUCLID_CDK_API TouchObjectOptions {
         std::string prefix;
         bool background{false};
+
+        /**
+         * @brief How prefix is matched: MatchPrefix, MatchEndsWith, MatchContains or MatchRegex;
+         * empty is MatchPrefix. The others need a prefix to match, so that a pattern gone missing
+         * is refused rather than read as the whole bucket.
+         */
+        std::string matchType;
+    };
+
+    /**
+     * @brief The states a CopyJob goes through.
+     */
+    inline constexpr std::string_view CopyRunning = "RUNNING";
+    inline constexpr std::string_view CopyFinished = "FINISHED";
+    inline constexpr std::string_view CopyFailed = "FAILED";
+
+    /**
+     * @brief Where an ObjectCount came from.
+     */
+    inline constexpr std::string_view CountedByCounter = "counter";
+    inline constexpr std::string_view CountedByCount = "count";
+
+    /**
+     * @brief What SetBucketVersioning() changes - and only what it names.
+     */
+    struct EUCLID_CDK_API BucketVersioningOptions {
+
+        /**
+         * @brief Whether to keep what a key held when it is written again.
+         */
+        std::optional<bool> enabled;
+
+        /**
+         * @brief How many versions to keep behind a key's current object; 0 keeps them all.
+         *
+         * @par
+         * Applied to a key when that key is next written, so lowering it prunes nothing by itself.
+         */
+        std::optional<long> maxVersions;
     };
 
     /**
@@ -419,6 +459,9 @@ namespace Euclid::CDK::ESM {
          * The ERN changes too, and nothing answers to the old one afterwards, so the one in the
          * result is what later calls have to use. Refused rather than merged when a bucket of the
          * new name exists.
+         *
+         * @throws ServiceError 409 if the new name is taken, or if something else decides what the
+         * bucket is called - a transfer server serving it, or an application declaring it.
          */
         [[nodiscard]]
         RenameBucketResult RenameBucket(const std::string &ern, const std::string &newName) const;
@@ -513,6 +556,20 @@ namespace Euclid::CDK::ESM {
          */
         [[nodiscard]]
         BucketVersioningResult SetBucketVersioning(const std::string &ern, bool enabled) const;
+
+        /**
+         * @brief The same, and how many versions each key keeps.
+         *
+         * @par
+         * Whichever of the two is not named stays as it is, so a limit can be set without also
+         * deciding whether versions are kept.
+         *
+         * @code esm.SetBucketVersioning(ern, {.maxVersions = 3}); @endcode
+         *
+         * @throws EuclidError if options names neither, or a negative limit.
+         */
+        [[nodiscard]]
+        BucketVersioningResult SetBucketVersioning(const std::string &ern, const BucketVersioningOptions &options) const;
 
         /**
          * @brief Every version of one key, the current object first.
@@ -673,10 +730,16 @@ namespace Euclid::CDK::ESM {
          * @param ern    the bucket.
          * @param prefix narrows it to the keys that start with this; an empty one purges everything.
          * @param background whether the server answers before it has finished removing the objects.
+         *
+         * @par
+         * matchType says how prefix is matched - MatchPrefix, MatchEndsWith, MatchContains or
+         * MatchRegex, empty being MatchPrefix. Any but MatchPrefix needs a prefix to match: a pattern
+         * that went missing on the way is refused rather than read as the whole bucket.
          */
         [[nodiscard]]
         PurgeBucketResult PurgeBucket(const std::string &ern, const std::string &prefix = {},
-                                      bool background = false) const;
+                                      bool background = false,
+                                      const std::string &matchType = {}) const;
 
         /**
          * @brief Encrypts every object written to this bucket from now on, under an EKM key.
@@ -766,8 +829,7 @@ namespace Euclid::CDK::ESM {
          * That figure is a running total, moved as objects are written and removed rather than
          * counted on demand, so this costs one document read whatever the bucket holds. It is
          * always the whole bucket, and only as current as the last time euclid's monitoring module
-         * recomputed it. Use CountObjects() when the answer has to be exact, or has to be about
-         * part of a bucket.
+         * recomputed it. Use CountObjects() when the answer has to be about part of a bucket.
          *
          * @par
          * This took a prefix until euclid 1.0.73 and the server ignored it, answering the whole
@@ -802,6 +864,13 @@ namespace Euclid::CDK::ESM {
         [[nodiscard]]
         long CountObjects(const std::string &bucketErn, const std::string &prefix = {},
                           bool includeDirectories = false, const std::string &matchType = {}) const;
+
+        /**
+         * @brief The same count, with where it came from - see ObjectCount::source.
+         */
+        [[nodiscard]]
+        ObjectCount CountObjectsDetailed(const std::string &bucketErn, const std::string &prefix = {},
+                                         bool includeDirectories = false, const std::string &matchType = {}) const;
 
         /**
          * @brief Deletes one object, by its own ERN - or one version of it.
@@ -922,9 +991,8 @@ namespace Euclid::CDK::ESM {
          * everything and discarding most of it.
          *
          * @par
-         * Not idempotent: a second call registers a second subscription and the target then receives
-         * every matching event twice, so a caller that may run twice checks ListSubscriptions()
-         * first.
+         * Safe to repeat: the same bucket, type and target are one subscription, and subscribing
+         * again replaces what it asks for.
          *
          * @param bucketErn  the bucket whose events these are.
          * @param targetType COM::Queue or COM::Topic, which is also what decides how a bare target
