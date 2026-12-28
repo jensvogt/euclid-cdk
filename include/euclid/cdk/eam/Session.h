@@ -415,6 +415,25 @@ namespace Euclid::CDK::EAM {
         User ChangeUserId(const std::string &userId, const std::string &newUserId) const;
 
         /**
+         * @brief Makes a new user who stands where an existing one stands. Administrator only.
+         *
+         * @par
+         * Account, region, grants and group memberships come along. What does not is every way of
+         * *being* the original: their access keys, federated identity and sessions.
+         *
+         * @param userId    the user to copy.
+         * @param newUserId the new user's id.
+         * @param password  the new user's password, in the clear.
+         * @param email     the new user's email. Required, because an email is unique across users
+         * and the original's cannot be shared.
+         * @throws ServiceError 404 if there is no such user, 409 if the new id or the email is
+         * taken.
+         */
+        [[nodiscard]]
+        CopyUserResult CopyUser(const std::string &userId, const std::string &newUserId, const std::string &password,
+                                const std::string &email) const;
+
+        /**
          * @brief Changes a user's email address.
          *
          * @par
@@ -544,6 +563,20 @@ namespace Euclid::CDK::EAM {
         UserGroup GetUserGroup(const std::string &nameOrErn) const;
 
         /**
+         * @brief Makes a new group with an existing one's members and grants. Administrator only.
+         *
+         * @par
+         * What a *name* means is not copied: a copy of the administrators' group makes nobody an
+         * administrator, because that is membership of the group called that.
+         *
+         * @param nameOrErn the group to copy.
+         * @param newName   the new group's name - a name, not an ERN.
+         * @throws ServiceError 404 if there is no such group, 409 if the new name is taken.
+         */
+        [[nodiscard]]
+        CopyUserGroupResult CopyUserGroup(const std::string &nameOrErn, const std::string &newName) const;
+
+        /**
          * @brief Adds a user to a group.
          *
          * @param userGroup the group's ERN.
@@ -636,6 +669,27 @@ namespace Euclid::CDK::EAM {
          */
         [[nodiscard]]
         Page<EAM::Namespace> ListNamespaces(const std::string &accountId, const ListOptions &options = {}) const;
+
+        /**
+         * @brief One namespace, by the account that owns it and its name.
+         *
+         * @par
+         * Both, because a name is unique only within its account. A namespace the caller may not
+         * see is a 404 exactly like one that does not exist, so that asking cannot be used to find
+         * out which namespaces an account has.
+         *
+         * @param accountId the owning account.
+         * @param name      the namespace's name.
+         * @throws ServiceError 404 if there is no such namespace, or the caller may not see it.
+         */
+        [[nodiscard]]
+        EAM::Namespace GetNamespace(const std::string &accountId, const std::string &name) const;
+
+        /**
+         * @brief The same, by the namespace's ERN, which carries both.
+         */
+        [[nodiscard]]
+        EAM::Namespace GetNamespace(const std::string &ern) const;
 
         /**
          * @brief Deletes a namespace. Requires admin rights on the account, and no grants may

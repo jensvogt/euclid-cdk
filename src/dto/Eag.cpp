@@ -48,6 +48,20 @@ namespace Euclid::CDK::EAG {
                 .active = Json::Flag(value, "active", true),
                 .created = Json::Text(value, "created"),
                 .modified = Json::Text(value, "modified"),
+                .allowedSources = Json::Strings(value, "allowedSources"),
+        };
+    }
+
+    AllowedSources ToAllowedSources(const boost::json::value &value) {
+        return {
+                .routeId = Json::Text(value, "routeId"),
+                .allowedSources = Json::Strings(value, "allowedSources"),
+                .count = Json::Number(value, "count"),
+                .restricted = Json::Flag(value, "restricted"),
+                // One of the two is sent, depending on which way the list went, and neither by the
+                // action that only reads it.
+                .added = Json::Strings(value, "added"),
+                .removed = Json::Strings(value, "removed"),
         };
     }
 

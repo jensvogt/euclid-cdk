@@ -3,6 +3,7 @@
 #pragma once
 
 // C++ includes
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -107,6 +108,45 @@ namespace Euclid::CDK::EDS {
     };
 
     /**
+     * @brief What UpdateZone() changes - and only what it names.
+     */
+    struct EUCLID_CDK_API UpdateZoneOptions {
+
+        /**
+         * @brief The TTL records take when they name none, from 1 to MaxTtl. Not 0 here, which on a
+         * create means DefaultTtl.
+         */
+        std::optional<long> ttl;
+
+        /**
+         * @brief What the zone is for; set to an empty string to clear it.
+         */
+        std::optional<std::string> description;
+    };
+
+    /**
+     * @brief What UpdateRecord() changes about a record set.
+     */
+    struct EUCLID_CDK_API UpdateRecordOptions {
+
+        /**
+         * @brief The set's TTL, from 0 to MaxTtl; 0 puts it back to the zone's.
+         */
+        std::optional<long> ttl;
+
+        /**
+         * @brief Values to add, in presentation form. One already in the set is not added twice.
+         */
+        std::vector<std::string> addValues;
+
+        /**
+         * @brief Values to remove, each of which has to be there. Removed before any is added, so
+         * one call can swap one address for another.
+         */
+        std::vector<std::string> removeValues;
+    };
+
+    /**
      * @brief EDS - euclid's domain name service: the zones this installation answers for.
      *
      * @par
@@ -133,9 +173,8 @@ namespace Euclid::CDK::EDS {
      *
      * @par Record sets, not records
      * PutRecord() replaces every value at one name and type, because that is the unit DNS actually
-     * stores: three addresses for one name are one A set with three values, not three records. There
-     * is no call to add one value to a set - read the set, add to Record::values, and put it back.
-     * DeleteRecord() likewise removes the whole set.
+     * stores: three addresses for one name are one A set with three values, not three records. It is
+     * UpdateRecord() that changes part of a set. DeleteRecord() likewise removes the whole of it.
      *
      * @par A zone you cannot see does not exist
      * Every call that names a zone answers 404 when it belongs to another account, exactly as it
@@ -209,6 +248,18 @@ namespace Euclid::CDK::EDS {
         Page<Zone> ListZones(const ListZonesOptions &options = {}) const;
 
         /**
+         * @brief Changes a zone's TTL, its description, or both.
+         *
+         * @param name    the zone.
+         * @param options what changes; an unset field stays as it is.
+         * @return the zone as it now stands.
+         * @throws EuclidError if neither is named, if the ttl is out of range, or 404 if there is no
+         *         such zone, or it is not this account's.
+         */
+        [[nodiscard]]
+        Zone UpdateZone(const std::string &name, const UpdateZoneOptions &options) const;
+
+        /**
          * @brief Gives up a zone, and everything in it.
          *
          * @par
@@ -256,6 +307,28 @@ namespace Euclid::CDK::EDS {
         [[nodiscard]]
         Record PutRecord(const std::string &zone, const std::string &name, std::string_view type, long ttl,
                          const std::vector<std::string> &values) const;
+
+        /**
+         * @brief Changes part of a record set - its TTL, values removed, values added - without
+         * resending the rest.
+         *
+         * @par
+         * What reading a set, changing it and putting it back does, without the gap in which
+         * another writer's change is lost. Values are compared by what they mean rather than how
+         * they are typed, so "Host.Example.COM." removes "host.example.com".
+         *
+         * @param zone    the zone the name is in.
+         * @param name    the owner name, relative or absolute, or "@" for the apex.
+         * @param type    which set at that name.
+         * @param options what changes; at least one of its fields.
+         * @return the record set as stored.
+         * @throws EuclidError if options names nothing, if a value to remove is not in the set, if
+         *         no value would be left - DeleteRecord() is what removes a set - or 404 if there is
+         *         no such set, since only PutRecord() creates one.
+         */
+        [[nodiscard]]
+        Record UpdateRecord(const std::string &zone, const std::string &name, std::string_view type,
+                            const UpdateRecordOptions &options) const;
 
         /**
          * @brief A page of a zone's record sets.

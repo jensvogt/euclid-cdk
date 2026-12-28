@@ -132,6 +132,12 @@ namespace Euclid::CDK::EAM {
         return ToUser(Json::Child(Call("change-userid", payload), "user"));
     }
 
+    CopyUserResult Session::CopyUser(const std::string &userId, const std::string &newUserId, const std::string &password,
+                                     const std::string &email) const {
+        const boost::json::object payload{{"userId", userId}, {"newUserId", newUserId}, {"password", password}, {"email", email}};
+        return ToCopyUserResult(Call("copy-user", payload));
+    }
+
     // -- namespace scoping ----------------------------------------------------------------------
 
     void Session::ChangeNamespace(const std::string &nameSpace) {
@@ -175,6 +181,11 @@ namespace Euclid::CDK::EAM {
                                                     ? boost::json::object{{"ern", nameOrErn}}
                                                     : boost::json::object{{"name", nameOrErn}};
         return ToUserGroup(Json::Child(Call("get-user-group", payload), "userGroup"));
+    }
+
+    CopyUserGroupResult Session::CopyUserGroup(const std::string &nameOrErn, const std::string &newName) const {
+        // One field for either, unlike get-user-group: the server tells a name from an ERN here.
+        return ToCopyUserGroupResult(Call("copy-user-group", {{"name", nameOrErn}, {"newName", newName}}));
     }
 
     void Session::AddUserToUserGroup(const std::string &userGroup, const std::string &user) const {
@@ -226,6 +237,14 @@ namespace Euclid::CDK::EAM {
         auto payload = ListPayload(options, "name");
         payload["accountId"] = accountId;
         return ToPage<EAM::Namespace>(Call("list-namespaces", payload), "namespaces", ToNamespace);
+    }
+
+    EAM::Namespace Session::GetNamespace(const std::string &accountId, const std::string &name) const {
+        return ToNamespace(Json::Child(Call("get-namespace", {{"accountId", accountId}, {"name", name}}), "namespace"));
+    }
+
+    EAM::Namespace Session::GetNamespace(const std::string &ern) const {
+        return ToNamespace(Json::Child(Call("get-namespace", {{"ern", ern}}), "namespace"));
     }
 
     void Session::DeleteNamespace(const std::string &accountId, const std::string &name) const {

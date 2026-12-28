@@ -227,6 +227,7 @@ namespace Euclid::CDK::EAP {
                 .logLevel = Json::Text(value, "logLevel"),
                 .memoryLimitMb = Json::Number(value, "memoryLimitMb"),
                 .cpuLimit = Json::Real(value, "cpuLimit"),
+                .state = Json::Text(value, "state"),
         };
     }
 
@@ -304,6 +305,38 @@ namespace Euclid::CDK::EAP {
                 .backlog = Json::Number(value, "backlog"),
                 .active = Json::Number(value, "active"),
         };
+    }
+
+    bool JobRun::IsRunning() const { return endedAt.empty(); }
+
+    JobRun ToJobRun(const boost::json::value &value) {
+        return {
+                .runId = Json::Text(value, "runId"),
+                .instanceId = Json::Text(value, "instanceId"),
+                .node = Json::Text(value, "node"),
+                .host = Json::Text(value, "host"),
+                .pid = Json::Number(value, "pid", -1),
+                .state = Json::Text(value, "state"),
+                .startedAt = Json::Text(value, "startedAt"),
+                .elapsedMs = Json::Number(value, "elapsedMs"),
+                // Absent while it runs, and empty is how "not yet" reads here.
+                .endedAt = Json::Text(value, "endedAt"),
+                .exit = Json::Text(value, "exit"),
+        };
+    }
+
+    JobRuns ToJobRuns(const boost::json::value &value) {
+
+        JobRuns runs{
+                .applicationId = Json::Text(value, "applicationId"),
+                .type = Json::Text(value, "type"),
+                .runs = {},
+                .total = Json::Number(value, "total"),
+        };
+        for (const auto &document: Json::Documents(value, "runs")) {
+            runs.runs.push_back(ToJobRun(document));
+        }
+        return runs;
     }
 
 }// namespace Euclid::CDK::EAP

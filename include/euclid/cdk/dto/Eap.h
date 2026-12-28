@@ -668,6 +668,16 @@ namespace Euclid::CDK::EAP {
         std::string logLevel;
         long memoryLimitMb{};
         double cpuLimit{};
+
+        /**
+         * @brief What the slot last reported, e.g. "RUNNING".
+         *
+         * @par
+         * Worth reading by a worker that has just started and knows nothing of its slots' past: a
+         * job's slot that says JobCompleted has finished and is waiting to be taken away, and is not
+         * one to run again.
+         */
+        std::string state;
     };
 
     /**
@@ -837,5 +847,84 @@ namespace Euclid::CDK::EAP {
      */
     [[nodiscard]]
     EUCLID_CDK_API LoadReport ToLoadReport(const boost::json::value &value);
+
+    /**
+     * @brief One run of a job: when it started, how long it took and how it ended.
+     */
+    struct EUCLID_CDK_API JobRun {
+
+        /**
+         * @brief What Eap::DeleteJobRun() takes, and the only field that names one run - a failed
+         * job's retries share their instanceId.
+         */
+        std::string runId;
+        std::string instanceId;
+        std::string node;
+        std::string host;
+
+        /**
+         * @brief The process, or -1 when the worker did not say.
+         */
+        long pid{-1};
+
+        /**
+         * @brief "RUNNING" while it runs; JobCompleted, JobCrashed, JobOomKilled, JobStopped or
+         * JobLost once it has ended.
+         */
+        std::string state;
+        std::string startedAt;
+
+        /**
+         * @brief How long it took - or, while it runs, how long it has been running.
+         */
+        long elapsedMs{};
+
+        /**
+         * @brief When it ended, or empty while it runs.
+         */
+        std::string endedAt;
+
+        /**
+         * @brief How the process exited, in words, or empty when nothing was said.
+         */
+        std::string exit;
+
+        /**
+         * @brief Whether it has not ended yet.
+         */
+        [[nodiscard]]
+        bool IsRunning() const;
+    };
+
+    /**
+     * @brief One page of a job's runs, newest first.
+     */
+    struct EUCLID_CDK_API JobRuns {
+        std::string applicationId;
+
+        /**
+         * @brief TypeProcess or TypeJob. History is kept for jobs only, so an empty one on a
+         * process says "not kept" rather than "never ran".
+         */
+        std::string type;
+        std::vector<JobRun> runs;
+
+        /**
+         * @brief Every run on record, whatever the page holds.
+         */
+        long total{};
+    };
+
+    /**
+     * @brief Reads one run of a job.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API JobRun ToJobRun(const boost::json::value &value);
+
+    /**
+     * @brief Reads a list-job-runs response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API JobRuns ToJobRuns(const boost::json::value &value);
 
 }// namespace Euclid::CDK::EAP

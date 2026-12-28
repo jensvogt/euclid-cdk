@@ -137,6 +137,46 @@ namespace Euclid::CDK::EAM {
     };
 
     /**
+     * @brief A user made from another, and how much of the original's standing came along.
+     */
+    struct EUCLID_CDK_API CopyUserResult {
+        User user;
+
+        /**
+         * @brief The user they were copied from.
+         */
+        std::string copiedFrom;
+
+        /**
+         * @brief How many grants the new user was given.
+         */
+        long grants{};
+
+        /**
+         * @brief How many user groups the new user was added to.
+         */
+        long groups{};
+    };
+
+    /**
+     * @brief A user group made from another, and how much of the original came along.
+     */
+    struct EUCLID_CDK_API CopyUserGroupResult {
+
+        /**
+         * @brief The new group, members included.
+         */
+        UserGroup userGroup;
+
+        /**
+         * @brief The group it was copied from.
+         */
+        std::string copiedFrom;
+        long members{};
+        long grants{};
+    };
+
+    /**
      * @brief A tenant. Namespaces live under it, and everything else is scoped by the pair.
      */
     struct EUCLID_CDK_API Account {
@@ -273,5 +313,17 @@ namespace Euclid::CDK::EAM {
      */
     [[nodiscard]]
     EUCLID_CDK_API CreateAccessKeyResult ToCreateAccessKeyResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads a copy-user response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API CopyUserResult ToCopyUserResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads a copy-user-group response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API CopyUserGroupResult ToCopyUserGroupResult(const boost::json::value &value);
 
 }// namespace Euclid::CDK::EAM

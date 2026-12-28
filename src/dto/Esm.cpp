@@ -33,6 +33,7 @@ namespace Euclid::CDK::ESM {
                 .ern = Json::Text(value, "ern"),
                 .name = Json::Text(value, "name"),
                 .versioning = Json::Flag(value, "versioning"),
+                .maxVersions = Json::Number(value, "maxVersions"),
         };
     }
 
@@ -59,6 +60,7 @@ namespace Euclid::CDK::ESM {
                 .versioning = Json::Flag(value, "versioning"),
                 .versions = {},
                 .total = Json::Number(value, "total"),
+                .maxVersions = Json::Number(value, "maxVersions"),
         };
         for (const auto &document: Json::Documents(value, "versions")) {
             versions.versions.push_back(ToObjectVersion(document));
@@ -216,6 +218,49 @@ namespace Euclid::CDK::ESM {
                 .ern = Json::Text(value, "ern"),
                 .objects = Json::Number(value, "objects"),
                 .subscriptions = Json::Number(value, "subscriptions"),
+                .applications = Json::Number(value, "applications"),
+                .grants = Json::Number(value, "grants"),
+                .routes = Json::Number(value, "routes"),
+        };
+    }
+
+    CopyBucketResult ToCopyBucketResult(const boost::json::value &value) {
+        return {
+                .name = Json::Text(value, "name"),
+                .ern = Json::Text(value, "ern"),
+                .jobId = Json::Text(value, "jobId"),
+                .sourceObjects = Json::Number(value, "sourceObjects"),
+                .sourceSize = Json::Number(value, "sourceSize"),
+        };
+    }
+
+    CopyJob ToCopyJob(const boost::json::value &value) {
+        return {
+                .jobId = Json::Text(value, "jobId"),
+                .sourceErn = Json::Text(value, "sourceErn"),
+                .targetErn = Json::Text(value, "targetErn"),
+                .state = Json::Text(value, "state"),
+                .copiedObjects = Json::Number(value, "copiedObjects"),
+                .copiedSize = Json::Number(value, "copiedSize"),
+                .linkedObjects = Json::Number(value, "linkedObjects"),
+                .skippedObjects = Json::Number(value, "skippedObjects"),
+                .lastKey = Json::Text(value, "lastKey"),
+                .started = Json::Text(value, "started"),
+                .modified = Json::Text(value, "modified"),
+                // Sent only once they apply, and empty is how "not yet" and "did not" read here.
+                .finished = Json::Text(value, "finished"),
+                .error = Json::Text(value, "error"),
+        };
+    }
+
+    ObjectCount ToObjectCount(const boost::json::value &value) {
+        return {
+                .ern = Json::Text(value, "ern"),
+                .prefix = Json::Text(value, "prefix"),
+                .matchType = Json::Text(value, "matchType"),
+                .includeDirectories = Json::Flag(value, "includeDirectories"),
+                .count = Json::Number(value, "count"),
+                .source = Json::Text(value, "source"),
         };
     }
 
@@ -283,6 +328,7 @@ namespace Euclid::CDK::ESM {
                 .prefix = Json::Text(value, "prefix"),
                 .objects = Json::Number(value, "objects"),
                 .background = Json::Flag(value, "async"),
+                .matchType = Json::Text(value, "matchType"),
         };
     }
 

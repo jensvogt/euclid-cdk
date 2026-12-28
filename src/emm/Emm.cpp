@@ -27,6 +27,10 @@ namespace Euclid::CDK::EMM {
         return ToModulesResult(Call("list-modules"));
     }
 
+    std::string Emm::GetServerVersion() const {
+        return TextOf("get-server-version", {}, "version");
+    }
+
     // -- running ------------------------------------------------------------------------------------
 
     ModuleStateResult Emm::StartModule(const std::string &name) const {
@@ -62,6 +66,10 @@ namespace Euclid::CDK::EMM {
         return ToInstanceLimits(Call("set-instances", payload));
     }
 
+    InstanceSettings Emm::GetInstances(const std::string &name) const {
+        return ToInstanceSettings(Call("get-instances", {{"name", name}}));
+    }
+
     ThreadCount Emm::SetThreads(const std::string &name, const long threads) const {
 
         // The range the modules themselves clamp to. Refused rather than sent and corrected, for
@@ -74,6 +82,10 @@ namespace Euclid::CDK::EMM {
         return ToThreadCount(Call("set-threads", {{"name", name}, {"threads", threads}}));
     }
 
+    ThreadSettings Emm::GetThreads(const std::string &name) const {
+        return ToThreadSettings(Call("get-threads", {{"name", name}}));
+    }
+
     // -- logging ------------------------------------------------------------------------------------
 
     ModuleLogLevel Emm::SetLogLevel(const std::string &name, const std::string &level) const {
@@ -83,6 +95,10 @@ namespace Euclid::CDK::EMM {
     ModuleLogLevel Emm::ResetLogLevel(const std::string &name) const {
         // An empty level is what takes the override off rather than setting one.
         return SetLogLevel(name, "");
+    }
+
+    LogLevelSettings Emm::GetLogLevel(const std::string &name) const {
+        return ToLogLevelSettings(Call("get-log-level", {{"name", name}}));
     }
 
     // -- backups ------------------------------------------------------------------------------------

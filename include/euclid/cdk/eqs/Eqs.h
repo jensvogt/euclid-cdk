@@ -653,9 +653,14 @@ namespace Euclid::CDK::EQS {
          * A read rather than a lease: nothing here becomes invisible, nothing counts as a delivery,
          * and nothing can be deleted by receipt handle afterwards. It is how a queue is inspected,
          * not how it is consumed.
+         *
+         * @par
+         * ListOptions::prefix narrows it by the message's *body*, there being nothing else of a
+         * message to search by - ListOptions::matchType says how, and MatchContains is usually the
+         * one wanted.
          */
         [[nodiscard]]
-        Page<Message> ListMessages(const std::string &queueErn, const PageOptions &options = {}) const;
+        Page<Message> ListMessages(const std::string &queueErn, const ListOptions &options = {}) const;
 
         /**
          * @brief Deletes a received message, by the handle the receive handed out.

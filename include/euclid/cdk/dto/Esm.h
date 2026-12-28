@@ -218,7 +218,102 @@ namespace Euclid::CDK::ESM {
         std::string name;
         std::string ern;
         long objects{};
+
+        /**
+         * @brief Subscriptions repointed: the bucket's own, and those of topics that store their
+         * messages in it.
+         */
         long subscriptions{};
+
+        /**
+         * @brief Applications whose artifact bucket or resource list named the bucket.
+         */
+        long applications{};
+
+        /**
+         * @brief Grants whose resources named the bucket, or objects in it.
+         */
+        long grants{};
+
+        /**
+         * @brief API gateway upload routes that write into the bucket.
+         */
+        long routes{};
+    };
+
+    /**
+     * @brief A bucket being filled as a copy of another, and the job filling it.
+     *
+     * @par
+     * The bucket exists already; the objects arrive behind this answer. "sourceObjects" and
+     * "sourceSize" are what there was to copy, which is what CopyJob's figures are read against.
+     */
+    struct EUCLID_CDK_API CopyBucketResult {
+        std::string name;
+        std::string ern;
+
+        /**
+         * @brief What Esm::GetCopyJob() takes.
+         */
+        std::string jobId;
+        long sourceObjects{};
+        long sourceSize{};
+    };
+
+    /**
+     * @brief How far a bucket's copy has got.
+     */
+    struct EUCLID_CDK_API CopyJob {
+        std::string jobId;
+        std::string sourceErn;
+        std::string targetErn;
+
+        /**
+         * @brief CopyRunning, CopyFinished or CopyFailed.
+         */
+        std::string state;
+        long copiedObjects{};
+        long copiedSize{};
+
+        /**
+         * @brief How many of them share the source's file rather than having had it duplicated.
+         */
+        long linkedObjects{};
+        long skippedObjects{};
+
+        /**
+         * @brief The last key dealt with.
+         */
+        std::string lastKey;
+        std::string started;
+        std::string modified;
+
+        /**
+         * @brief When it ended, or empty while it runs.
+         */
+        std::string finished;
+
+        /**
+         * @brief Why it failed, or empty.
+         */
+        std::string error;
+    };
+
+    /**
+     * @brief A count of a bucket's objects, and how it was arrived at.
+     */
+    struct EUCLID_CDK_API ObjectCount {
+        std::string ern;
+        std::string prefix;
+        std::string matchType;
+        bool includeDirectories{};
+        long count{};
+
+        /**
+         * @brief CountedByCounter for the bucket's running total, which answers for the whole
+         * bucket; CountedByCount when the objects themselves were counted.
+         */
+        std::string source;
     };
 
     /**
@@ -350,6 +445,11 @@ namespace Euclid::CDK::ESM {
         std::string prefix;
         long objects{};
         bool background{};
+
+        /**
+         * @brief How the prefix was matched, as the request said it.
+         */
+        std::string matchType;
     };
 
     /**
@@ -474,6 +574,11 @@ namespace Euclid::CDK::ESM {
         std::string ern;
         std::string name;
         bool versioning{};
+
+        /**
+         * @brief How many versions a key keeps behind its current object; 0 keeps them all.
+         */
+        long maxVersions{};
     };
 
     /**
@@ -527,6 +632,11 @@ namespace Euclid::CDK::ESM {
         bool versioning{};
         std::vector<ObjectVersion> versions;
         long total{};
+
+        /**
+         * @brief How many versions a key keeps behind its current object; 0 keeps them all.
+         */
+        long maxVersions{};
     };
 
     /**
@@ -880,5 +990,23 @@ namespace Euclid::CDK::ESM {
      */
     [[nodiscard]]
     EUCLID_CDK_API CreateDownloadResult ToCreateDownloadResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads a copy-bucket response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API CopyBucketResult ToCopyBucketResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads a get-copy-job response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API CopyJob ToCopyJob(const boost::json::value &value);
+
+    /**
+     * @brief Reads a count-objects response.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API ObjectCount ToObjectCount(const boost::json::value &value);
 
 }// namespace Euclid::CDK::ESM

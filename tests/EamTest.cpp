@@ -763,3 +763,51 @@ BOOST_AUTO_TEST_SUITE(EamRoleTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EamCopyTest)
+
+    BOOST_AUTO_TEST_CASE(CopiesAUserAndAGroup) {
+        const FakeGateway gateway(Test::Answering(R"({"user": {"userId": "kim"}, "userGroup": {"name": "ops2", "userIds": ["jens", "kim"]},
+                                                      "copiedFrom": "original", "grants": 4, "groups": 2, "members": 2})"));
+        const auto session = Test::Builder(gateway).Login();
+
+        const auto user = session.CopyUser("jens", "kim", "secret", "kim@example.com");
+        BOOST_TEST(user.user.userId == "kim");
+        BOOST_TEST(user.copiedFrom == "original");
+        BOOST_TEST(user.grants == 4L);
+        BOOST_TEST(user.groups == 2L);
+
+        auto body = boost::json::parse(gateway.LastRequest().body());
+        BOOST_TEST(body.at("userId").as_string() == "jens");
+        BOOST_TEST(body.at("newUserId").as_string() == "kim");
+        BOOST_TEST(body.at("email").as_string() == "kim@example.com");
+        BOOST_TEST(std::string(gateway.LastRequest()["x-euclid-action"]) == "copy-user");
+
+        const auto group = session.CopyUserGroup("ops", "ops2");
+        BOOST_TEST(group.userGroup.userIds.size() == 2U);
+        BOOST_TEST(group.members == 2L);
+
+        body = boost::json::parse(gateway.LastRequest().body());
+        BOOST_TEST(body.at("name").as_string() == "ops");
+        BOOST_TEST(body.at("newName").as_string() == "ops2");
+        BOOST_TEST(std::string(gateway.LastRequest()["x-euclid-action"]) == "copy-user-group");
+    }
+
+    // Either the pair or the ERN: the server refuses half of the one, so neither sends the other.
+    BOOST_AUTO_TEST_CASE(ReadsANamespaceEitherWay) {
+        const FakeGateway gateway(Test::Answering(R"({"namespace": {"accountId": "000000000000", "name": "reports"}})"));
+        const auto session = Test::Builder(gateway).Login();
+
+        BOOST_TEST(session.GetNamespace("000000000000", "reports").name == "reports");
+        auto body = boost::json::parse(gateway.LastRequest().body()).as_object();
+        BOOST_TEST(body.at("accountId").as_string() == "000000000000");
+        BOOST_TEST(!body.contains("ern"));
+
+        BOOST_TEST(session.GetNamespace("ern:namespace/reports").accountId == "000000000000");
+        body = boost::json::parse(gateway.LastRequest().body()).as_object();
+        BOOST_TEST(body.at("ern").as_string() == "ern:namespace/reports");
+        BOOST_TEST(!body.contains("name"));
+        BOOST_TEST(std::string(gateway.LastRequest()["x-euclid-action"]) == "get-namespace");
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

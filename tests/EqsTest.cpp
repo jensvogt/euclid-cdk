@@ -733,3 +733,35 @@ BOOST_AUTO_TEST_SUITE(EqsTransportTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EqsMessageSearchTest)
+
+    BOOST_AUTO_TEST_CASE(SearchesAQueueByBody) {
+        const EqsClient client(Test::Answering(R"({"total": 1, "messages": [{"messageId": "m-1"}]})"));
+
+        const auto page = client.eqs.ListMessages(kQueue, {.prefix = "4711", .matchType = std::string(MatchContains)});
+        BOOST_TEST(page.total == 1L);
+
+        const auto body = lastBody(client.gateway);
+        BOOST_TEST(body.at("queueErn").as_string() == kQueue);
+        BOOST_TEST(body.at("prefix").as_string() == "4711");
+        BOOST_TEST(body.at("matchType").as_string() == "contains");
+        BOOST_TEST(body.at("sortColumn").as_string() == "created");
+    }
+
+    // What this listing took before it could search has to go on compiling, and meaning the same.
+    BOOST_AUTO_TEST_CASE(StillTakesPageOptions) {
+        const EqsClient client(Test::Answering(R"({"total": 0, "messages": []})"));
+
+        const PageOptions options{.pageSize = 25, .pageIndex = 2, .sortColumn = "size", .sortDirection = "desc"};
+        std::ignore = client.eqs.ListMessages(kQueue, options);
+
+        const auto body = lastBody(client.gateway);
+        BOOST_TEST(body.at("pageSize").as_int64() == 25);
+        BOOST_TEST(body.at("pageIndex").as_int64() == 2);
+        BOOST_TEST(body.at("sortColumn").as_string() == "size");
+        BOOST_TEST(body.at("sortDirection").as_string() == "desc");
+        BOOST_TEST(!body.as_object().contains("prefix"));
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

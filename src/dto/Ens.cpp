@@ -105,6 +105,22 @@ namespace Euclid::CDK::ENS {
         return {.ern = Json::Text(value, "ern"), .deleteAfterDelivery = Json::Flag(value, "deleteAfterDelivery")};
     }
 
+    EmailDelivery ToEmailDelivery(const boost::json::value &value) {
+        return {
+                .emailId = Json::Text(value, "emailId"),
+                .messageId = Json::Text(value, "messageId"),
+                .subscriptionErn = Json::Text(value, "subscriptionErn"),
+                .recipient = Json::Text(value, "recipient"),
+                .subject = Json::Text(value, "subject"),
+                .status = Json::Text(value, "status"),
+                .attempts = Json::Number(value, "attempts"),
+                .lastError = Json::Text(value, "lastError"),
+                .created = Json::Text(value, "created"),
+                .nextAttemptAt = Json::Text(value, "nextAttemptAt"),
+                .expireAt = Json::Text(value, "expireAt"),
+        };
+    }
+
     MessageCount ToMessageCount(const boost::json::value &value) {
         return {
                 .ern = Json::Text(value, "ern"),

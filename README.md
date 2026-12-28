@@ -1,5 +1,11 @@
 # euclid-cdk
 
+![Release](https://img.shields.io/github/v/release/jensvogt/euclid-cdk)
+![Downloads](https://img.shields.io/github/downloads/jensvogt/euclid-cdk/total)
+![License](https://img.shields.io/github/license/jensvogt/euclid-cdk)
+![Language](https://img.shields.io/github/languages/top/jensvogt/euclid-cdk)
+![CI](https://img.shields.io/github/actions/workflow/status/jensvogt/euclid-cdk/cpp.yml)
+
 The C++ SDK for a [euclid](https://github.com/jensvogt/euclid) server, alongside euclid-jdk (Java),
 euclid-pdk (Python) and euclid-ndk (Node.js).
 
@@ -173,6 +179,15 @@ rather than on what it sends: your own needs the old password, somebody else's n
 rights. A wrong old password answers `403` and not `401`, deliberately — every euclid client reads
 `401` as "your session is gone" and logs out, which is a poor answer to a typo.
 
+`CopyUser()` makes a user who stands where another stands — account, grants and group memberships —
+without any way of *being* the original: access keys, federated identity and sessions stay behind.
+`CopyUserGroup()` does the same for a group. `GetNamespace()` takes an account and a name, or an ERN;
+one the caller may not see answers `404` exactly like one that does not exist.
+
+Every listing that takes `ListOptions` narrows by `prefix`, and `matchType` says how that is matched:
+`MatchPrefix` (the default), `MatchEndsWith`, `MatchContains` or `MatchRegex`. All but the last take
+the text literally.
+
 ### Asking whether something is there
 
 Most modules answer a plain existence question: `Esm::ExistsBucket()`, `Eqs::ExistsQueue()`,
@@ -240,7 +255,9 @@ std::ignore = esm.SetBucketLifecycle(bucket.ern, {{.id = "cold", .archiveAfterDa
 Versioning is off by default, because keeping every version costs disk for as long as the bucket
 exists. Turning it *off* leaves what was already kept, so `ListObjectVersions()` still reads it —
 and a key whose current object was deleted still lists its versions, which is what makes a deletion
-recoverable.
+recoverable. `SetBucketVersioning(ern, {.maxVersions = 3})` caps how many versions a key keeps behind
+its current object, 0 being all of them; it is applied to a key when that key is next written, so
+lowering it prunes nothing by itself.
 
 Two answers are worth reading on a versioned bucket. A write — `PutObject()` or `UploadFile()` —
 comes back with the `versionId` it became, which is the one thing a caller cannot work out
@@ -264,6 +281,11 @@ an hour of events at once.
 `VerifyObjects()` checks records against the files behind them — a stat per object, never the bytes —
 and finds the damage nothing else notices until a download fails. It pages: `VerifyResult::nextKey`
 is where the next pass starts.
+
+`CopyBucket()` makes a second bucket holding what the first one does. It does not wait: the bucket is
+there when it answers, and `GetCopyJob()` says how far its objects have got. `CountObjects()`,
+`PurgeBucket()` and `TouchObject()` take a `matchType` as a listing does — and the last two refuse one
+without a prefix to match, since a pattern that went missing would otherwise mean the whole bucket.
 
 ### Queues and topics
 
@@ -308,6 +330,21 @@ const auto topic = ens.CreateTopic("order-events");
 ens.Subscribe(topic.ern, queue.ern);              // every message from now on lands on the queue
 ens.PublishMessage(topic.ern, R"({"order": 18})");
 ```
+
+A subscription delivers to a queue, to a bucket (`COM::Bucket`, each message stored as an object) or
+to an email address (`COM::Email`), and may carry a filter:
+
+```cpp
+ens.Subscribe(topic.ern, "ops@example.com", std::string(COM::Email), {{"severity", "high|critical"}});
+```
+
+A filter maps an attribute name to a regular expression its **whole** value has to match, and every
+one named has to match. `SetSubscriptionFilter()` replaces it, `{}` removing it.
+`SetSubscriptionStatus()` switches one subscription off while the topic's others carry on; unlike
+`StopTopic()` it holds nothing, so what is published meanwhile never reaches it. `ListEmails()` shows
+what has *not* been sent — an email that went out is not kept, so an empty answer is the healthy one.
+
+`Eqs::ListMessages()` can search a queue by message body, with `prefix` and `matchType`.
 
 `StopTopic()` holds delivery without refusing publishers — what arrives meanwhile is kept and fanned
 out when the topic is started again, which is what a subscriber being redeployed asks for — and
@@ -464,6 +501,10 @@ which is why unset and empty differ — empty moves the application back to the 
 empty `schedule` **does** travel here, where a create leaves it out, because that is how a job goes
 back to being started by hand without being deleted and made again.
 
+`ListJobRuns()` is a job's history: when each run started, how long it took and how it ended, newest
+first. `JobRun::runId` is what names one — a failed job's retries share their `instanceId`.
+`DeleteJobRun()` and `ClearJobHistory()` remove runs that have ended and leave one still going.
+
 **`ReportLoad()` is the one call here an application makes about itself** rather than an
 administrator making it about the application:
 
@@ -560,6 +601,12 @@ still holds its path, so nothing else can claim it meanwhile. `ListListeners()` 
 themselves: they are written in the installation's configuration rather than created here, so what it
 answers is what the gateway is *doing* — `serving` false with listeners configured is a port that was
 taken or a certificate that could not be loaded.
+
+`CopyRoute()` makes a route from an existing one, naming only what is different, and `RenameRoute()`
+changes nothing but the name. `allowedSources` confines a route to addresses and CIDR networks, judged
+by the connection's own peer. **An empty list is open to every address**, which cuts both ways:
+`AddAllowedSources()` on an open route closes it to everybody else, and `RemoveAllowedSources()`
+refuses to take the last entry unless `open` says that is meant.
 
 Two things this client does by leaving fields out rather than sending them: an unnamed namespace,
 region or authentication is **absent** from the request, because the server falls back to its default
@@ -753,8 +800,8 @@ const auto answer = eds.GetAnswer("www.example.com", EDS::TypeA);
 
 A record is a **set**, which is what DNS actually stores: three addresses for one name are one `A`
 set with three values, not three records. `PutRecord()` replaces the whole set and `DeleteRecord()`
-removes all of it, so adding one value means reading the set, appending to `Record::values` and
-putting it back. An empty `values` is refused before it travels, rather than read as a deletion.
+removes all of it; `UpdateRecord()` is the one that changes part of a set — its TTL, values added,
+values removed — and `UpdateZone()` changes a zone's TTL and description. An empty `values` is refused before it travels, rather than read as a deletion.
 
 Names may be relative to the zone (`"www"`), absolute (`"www.example.com."`), or `"@"` for the apex;
 a name outside the zone is refused rather than quietly moved into it. Values are in presentation
@@ -796,6 +843,11 @@ Nothing here waits; the manager acts on its next reconcile. Two sentinels are wo
 which is not the same as one reporting no load, and the `desired…` limits read -1 for "nothing
 pending" — without which a caller adjusting a limit twice would compute the second change from the
 value the first has already replaced.
+
+`GetInstances()`, `GetThreads()` and `GetLogLevel()` read back what the `Set…` calls change, and say
+whether such a call or the configuration decided it. `ThreadSettings::threads` is unset when neither
+did: the default is compiled into the module, and the server says so rather than guess.
+`GetServerVersion()` is the version of euclid the installation runs.
 
 `ListBackups()` and `CreateBackup()` cover the archives the installation writes on its own schedule —
 `BackupsResult` carries the schedule and retention as well as the files, so "why is there no backup

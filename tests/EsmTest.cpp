@@ -1412,3 +1412,88 @@ BOOST_AUTO_TEST_SUITE(EsmCallTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EsmCopyBucketTest)
+
+    BOOST_AUTO_TEST_CASE(CopiesABucketAndFollowsTheJob) {
+        const EsmClient client(Test::Answering(R"({"name": "reports-copy", "ern": "ern:bucket/reports-copy", "jobId": "j-1",
+                                                   "sourceObjects": 200, "sourceSize": 4096,
+                                                   "state": "FAILED", "copiedObjects": 120, "linkedObjects": 100,
+                                                   "skippedObjects": 3, "lastKey": "k", "error": "disk full",
+                                                   "finished": "2026-12-28T10:00:00Z"})"));
+
+        const auto copy = client.esm.CopyBucket("ern:bucket/reports", "reports-copy");
+        BOOST_TEST(copy.ern == "ern:bucket/reports-copy");
+        BOOST_TEST(copy.sourceObjects == 200L);
+        BOOST_TEST(lastBody(client.gateway).at("newName").as_string() == "reports-copy");
+        BOOST_TEST(lastBody(client.gateway).at("notify").as_bool() == false);
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "copy-bucket");
+
+        const auto job = client.esm.GetCopyJob(copy.jobId);
+        BOOST_TEST(job.state == std::string(ESM::CopyFailed));
+        BOOST_TEST(job.copiedObjects == 120L);
+        BOOST_TEST(job.linkedObjects == 100L);
+        BOOST_TEST(job.error == "disk full");
+        BOOST_TEST(lastBody(client.gateway).at("jobId").as_string() == "j-1");
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "get-copy-job");
+    }
+
+    BOOST_AUTO_TEST_CASE(LimitsVersionsWithoutDecidingWhetherToKeepThem) {
+        const EsmClient client(Test::Answering(R"({"ern": "ern:bucket/reports", "versioning": true, "maxVersions": 3})"));
+
+        BOOST_TEST(client.esm.SetBucketVersioning("ern:bucket/reports", {.maxVersions = 3}).maxVersions == 3L);
+        auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("maxVersions").as_int64() == 3);
+        BOOST_TEST(!body.contains("enabled"));
+
+        std::ignore = client.esm.SetBucketVersioning("ern:bucket/reports", false);
+        body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("enabled").as_bool() == false);
+        BOOST_TEST(!body.contains("maxVersions"));
+
+        BOOST_TEST(client.esm.ListObjectVersions("ern:bucket/reports", "k").maxVersions == 3L);
+
+        BOOST_CHECK_THROW(std::ignore = client.esm.SetBucketVersioning("ern:bucket/reports", ESM::BucketVersioningOptions{}), EuclidError);
+        BOOST_CHECK_THROW(std::ignore = client.esm.SetBucketVersioning("ern:bucket/reports", {.maxVersions = -1}), EuclidError);
+    }
+
+    BOOST_AUTO_TEST_CASE(SaysWhereACountCameFrom) {
+        const EsmClient client(Test::Answering(R"({"ern": "ern:bucket/reports", "prefix": ".pdf", "matchType": "endsWith",
+                                                   "count": 17, "source": "count"})"));
+
+        const auto counted = client.esm.CountObjectsDetailed("ern:bucket/reports", ".pdf", false, std::string(MatchEndsWith));
+        BOOST_TEST(counted.count == 17L);
+        BOOST_TEST(counted.source == std::string(ESM::CountedByCount));
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "endsWith");
+
+        BOOST_TEST(client.esm.CountObjects("ern:bucket/reports") == 17L);
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("matchType"));
+    }
+
+    // The two that act on everything they match, so what they match has to arrive as it was meant.
+    BOOST_AUTO_TEST_CASE(PurgesAndTouchesByExpression) {
+        const EsmClient client(Test::Answering(R"({"ern": "ern:bucket/reports", "count": 2, "objects": 2, "matchType": "regex"})"));
+
+        std::ignore = client.esm.PurgeBucket("ern:bucket/reports", "\\.tmp$", false, std::string(MatchRegex));
+        BOOST_TEST(lastBody(client.gateway).at("prefix").as_string() == "\\.tmp$");
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "regex");
+
+        BOOST_TEST(client.esm.TouchObject("ern:bucket/reports", {.prefix = "\\.tmp$", .matchType = std::string(MatchRegex)}).matchType == "regex");
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "regex");
+
+        std::ignore = client.esm.PurgeBucket("ern:bucket/reports");
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("matchType"));
+    }
+
+    BOOST_AUTO_TEST_CASE(ReportsWhatARenameRepointed) {
+        const EsmClient client(Test::Answering(R"({"name": "new", "ern": "ern:bucket/new", "objects": 5, "subscriptions": 4,
+                                                   "applications": 3, "grants": 2, "routes": 1})"));
+
+        const auto renamed = client.esm.RenameBucket("ern:bucket/old", "new");
+        BOOST_TEST(renamed.subscriptions == 4L);
+        BOOST_TEST(renamed.applications == 3L);
+        BOOST_TEST(renamed.grants == 2L);
+        BOOST_TEST(renamed.routes == 1L);
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

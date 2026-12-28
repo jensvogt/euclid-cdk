@@ -243,8 +243,10 @@ namespace Euclid::CDK::EQS {
         }
     }
 
-    Page<Message> Eqs::ListMessages(const std::string &queueErn, const PageOptions &options) const {
-        auto payload = PagePayload(options, "created");
+    Page<Message> Eqs::ListMessages(const std::string &queueErn, const ListOptions &options) const {
+        auto payload = ListPayload(options, "created");
+        // A plain listing says nothing about searching, as it did before there was a search.
+        if (options.prefix.empty()) payload.erase("prefix");
         payload["queueErn"] = queueErn;
         return ToPage<Message>(Call("list-messages", payload), "messages", ToMessage);
     }

@@ -1025,3 +1025,71 @@ BOOST_AUTO_TEST_SUITE(EapTransportTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EapJobHistoryTest)
+
+    BOOST_AUTO_TEST_CASE(ReadsAJobsRuns) {
+        const EapClient client(Test::Answering(R"({"applicationId": "nightly", "type": "JOB", "total": 12, "runs": [
+                {"runId": "r-2", "instanceId": "i-1", "node": "", "host": "pi", "pid": 4711, "state": "RUNNING",
+                 "startedAt": "2026-12-28T02:00:00Z", "elapsedMs": 1500},
+                {"runId": "r-1", "instanceId": "i-1", "state": "CRASHED", "startedAt": "2026-12-27T02:00:00Z",
+                 "elapsedMs": 90, "endedAt": "2026-12-27T02:00:01Z", "exit": "exit code 1"}]})"));
+
+        const auto history = client.eap.ListJobRuns("nightly");
+        BOOST_TEST(history.type == std::string(EAP::TypeJob));
+        BOOST_TEST(history.total == 12L);
+        BOOST_REQUIRE(history.runs.size() == 2U);
+        BOOST_TEST(history.runs[0].IsRunning());
+        BOOST_TEST(history.runs[0].pid == 4711L);
+        BOOST_TEST(!history.runs[1].IsRunning());
+        BOOST_TEST(history.runs[1].pid == -1L);
+        BOOST_TEST(history.runs[1].state == std::string(EAP::JobCrashed));
+        BOOST_TEST(history.runs[1].exit == "exit code 1");
+
+        const auto body = lastBody(client.gateway);
+        BOOST_TEST(body.at("applicationId").as_string() == "nightly");
+        BOOST_TEST(body.at("pageSize").as_int64() == 50);
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "list-job-runs");
+    }
+
+    BOOST_AUTO_TEST_CASE(RemovesRuns) {
+        const EapClient client(Test::Answering(R"({"applicationId": "nightly", "removed": 11})"));
+
+        client.eap.DeleteJobRun("nightly", "r-1");
+        BOOST_TEST(lastBody(client.gateway).at("runId").as_string() == "r-1");
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "delete-job-run");
+
+        BOOST_TEST(client.eap.ClearJobHistory("nightly") == 11L);
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "clear-job-history");
+    }
+
+    BOOST_AUTO_TEST_CASE(ListsOneTypeOfApplication) {
+        const EapClient client(Test::Answering(R"({"applications": []})"));
+
+        std::ignore = client.eap.ListApplications("order");
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("type"));
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("matchType"));
+
+        std::ignore = client.eap.ListApplications("order", {.matchType = std::string(MatchContains), .type = std::string(EAP::TypeJob)});
+        BOOST_TEST(lastBody(client.gateway).at("type").as_string() == "JOB");
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "contains");
+    }
+
+    // The worker's half of the history: that it has just started, and how a process exited.
+    BOOST_AUTO_TEST_CASE(LetsAWorkerCloseItsRuns) {
+        const EapClient client(Test::Answering(R"({"node": "pi", "instances": [{"instanceId": "i-1", "state": "COMPLETED"}]})"));
+
+        std::ignore = client.eap.RegisterNode("pi");
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("starting"));
+        std::ignore = client.eap.RegisterNode("pi", {.starting = true});
+        BOOST_TEST(lastBody(client.gateway).at("starting").as_bool());
+
+        client.eap.ReportNodeInstance("app-nightly", "i-1", {.state = std::string(EAP::JobCrashed), .exit = "exit code 1"});
+        BOOST_TEST(lastBody(client.gateway).at("exit").as_string() == "exit code 1");
+
+        const auto renewal = client.eap.RenewNode("pi");
+        BOOST_REQUIRE(renewal.instances.size() == 1U);
+        BOOST_TEST(renewal.instances[0].state == std::string(EAP::JobCompleted));
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

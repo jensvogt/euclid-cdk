@@ -46,6 +46,31 @@ namespace Euclid::CDK::EAG {
             }
         }
 
+        /**
+         * @brief What an update names, for the two actions that apply one: update-route to the
+         * route itself, and copy-route to a copy of it.
+         */
+        void putChanges(boost::json::object &payload, const UpdateRouteOptions &options) {
+            put(payload, "path", options.path);
+            put(payload, "applicationId", options.applicationId);
+            put(payload, "moduleTarget", options.moduleTarget);
+            put(payload, "moduleAction", options.moduleAction);
+            put(payload, "methods", options.methods);
+            put(payload, "authentication", options.authentication);
+            put(payload, "type", options.type);
+            put(payload, "bucket", options.bucket);
+            put(payload, "keyPrefix", options.keyPrefix);
+            put(payload, "maxBytes", options.maxBytes);
+            put(payload, "partSize", options.partSize);
+            put(payload, "contentTypes", options.contentTypes);
+            put(payload, "timeout", options.timeout);
+            put(payload, "region", options.region);
+            // "namespace" on the wire, as in EAP and ETS.
+            put(payload, "namespace", options.nameSpace);
+            put(payload, "active", options.active);
+            put(payload, "allowedSources", options.allowedSources);
+        }
+
     }// namespace
 
     Eag::Eag(const EAM::Session &session) : ModuleClient(session, std::string(EAG::Target)) {}
@@ -106,23 +131,7 @@ namespace Euclid::CDK::EAG {
     Route Eag::UpdateRoute(const std::string &routeId, const UpdateRouteOptions &options) const {
 
         boost::json::object payload{{"routeId", routeId}};
-        put(payload, "path", options.path);
-        put(payload, "applicationId", options.applicationId);
-        put(payload, "moduleTarget", options.moduleTarget);
-        put(payload, "moduleAction", options.moduleAction);
-        put(payload, "methods", options.methods);
-        put(payload, "authentication", options.authentication);
-        put(payload, "type", options.type);
-        put(payload, "bucket", options.bucket);
-        put(payload, "keyPrefix", options.keyPrefix);
-        put(payload, "maxBytes", options.maxBytes);
-        put(payload, "partSize", options.partSize);
-        put(payload, "contentTypes", options.contentTypes);
-        put(payload, "timeout", options.timeout);
-        put(payload, "region", options.region);
-        // "namespace" on the wire, as in EAP and ETS.
-        put(payload, "namespace", options.nameSpace);
-        put(payload, "active", options.active);
+        putChanges(payload, options);
 
         return RouteOf("update-route", payload);
     }
@@ -131,18 +140,42 @@ namespace Euclid::CDK::EAG {
         return UpdateRoute(routeId, {.active = active});
     }
 
+    Route Eag::CopyRoute(const std::string &routeId, const std::string &newRouteId, const UpdateRouteOptions &changes) const {
+
+        boost::json::object payload{{"routeId", routeId}};
+        // Left out when empty: absent is what keeps the original's name.
+        putIfSet(payload, "newRouteId", newRouteId);
+        putChanges(payload, changes);
+
+        return RouteOf("copy-route", payload);
+    }
+
+    Route Eag::RenameRoute(const std::string &routeId, const std::string &newRouteId) const {
+        return RouteOf("rename-route", {{"routeId", routeId}, {"newRouteId", newRouteId}});
+    }
+
     void Eag::DeleteRoute(const std::string &routeId) const {
         std::ignore = Call("delete-route", {{"routeId", routeId}});
     }
 
     // -- reading ------------------------------------------------------------------------------------
 
-    std::vector<Route> Eag::ListRoutes(const std::string &pathPrefix) const {
+    std::vector<Route> Eag::ListRoutes(const std::string &pathPrefix, const std::string &matchType) const {
+
+        boost::json::object payload{{"prefix", pathPrefix}};
+        putIfSet(payload, "matchType", matchType);
+
         std::vector<Route> routes;
-        for (const auto &document: Json::Documents(Call("list-routes", {{"prefix", pathPrefix}}), "routes")) {
+        for (const auto &document: Json::Documents(Call("list-routes", payload), "routes")) {
             routes.push_back(ToRoute(document));
         }
         return routes;
+    }
+
+    long Eag::GetRouteCount(const std::string &pathPrefix, const std::string &matchType) const {
+        boost::json::object payload{{"prefix", pathPrefix}};
+        putIfSet(payload, "matchType", matchType);
+        return NumberOf("get-route-count", payload, "count");
     }
 
     Route Eag::GetRoute(const std::string &routeId) const {
@@ -151,6 +184,21 @@ namespace Euclid::CDK::EAG {
 
     ListenersResult Eag::ListListeners() const {
         return ToListenersResult(Call("list-listeners"));
+    }
+
+    // -- who may reach a route ------------------------------------------------------------------------
+
+    AllowedSources Eag::ListAllowedSources(const std::string &routeId) const {
+        return ToAllowedSources(Call("list-allowed-sources", {{"routeId", routeId}}));
+    }
+
+    AllowedSources Eag::AddAllowedSources(const std::string &routeId, const std::vector<std::string> &sources) const {
+        return ToAllowedSources(Call("add-allowed-source", {{"routeId", routeId}, {"sources", stringsOf(sources)}}));
+    }
+
+    AllowedSources Eag::RemoveAllowedSources(const std::string &routeId, const std::vector<std::string> &sources, const bool open) const {
+        const boost::json::object payload{{"routeId", routeId}, {"sources", stringsOf(sources)}, {"open", open}};
+        return ToAllowedSources(Call("remove-allowed-source", payload));
     }
 
     // -- monitoring ---------------------------------------------------------------------------------
@@ -173,6 +221,7 @@ namespace Euclid::CDK::EAG {
         putIfSet(payload, "authentication", options.authentication);
         putIfSet(payload, "namespace", options.nameSpace);
         putIfSet(payload, "region", options.region);
+        if (!options.allowedSources.empty()) payload["allowedSources"] = stringsOf(options.allowedSources);
     }
 
 }// namespace Euclid::CDK::EAG

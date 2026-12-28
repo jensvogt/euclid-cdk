@@ -436,3 +436,77 @@ BOOST_AUTO_TEST_SUITE(EagTransportTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EagSourceTest)
+
+    BOOST_AUTO_TEST_CASE(ConfinesARouteToANetwork) {
+        const EagClient client(Test::Answering(R"({"routeId": "orders", "allowedSources": ["10.0.0.0/8"]})"));
+
+        const auto route = client.eag.CreateRoute("orders", "/orders", "order-service", {.allowedSources = {"10.0.0.0/8"}});
+        BOOST_REQUIRE(route.allowedSources.size() == 1U);
+        BOOST_TEST(lastBody(client.gateway).at("allowedSources").at(0).as_string() == "10.0.0.0/8");
+
+        std::ignore = client.eag.CreateRoute("orders", "/orders", "order-service");
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("allowedSources"));
+
+        // On an update an empty list is a value: it opens the route again.
+        std::ignore = client.eag.UpdateRoute("orders", {.allowedSources = std::vector<std::string>{}});
+        BOOST_TEST(lastBody(client.gateway).at("allowedSources").as_array().empty());
+    }
+
+    BOOST_AUTO_TEST_CASE(AddsAndRemovesSources) {
+        const EagClient client(Test::Answering(R"({"routeId": "orders", "allowedSources": ["10.0.0.1"], "count": 1,
+                                                   "restricted": true, "added": ["10.0.0.1"]})"));
+
+        const auto sources = client.eag.AddAllowedSources("orders", {"10.0.0.1/32"});
+        BOOST_TEST(sources.restricted);
+        BOOST_TEST(sources.count == 1L);
+        BOOST_REQUIRE(sources.added.size() == 1U);
+        BOOST_TEST(sources.removed.empty());
+        BOOST_TEST(lastBody(client.gateway).at("sources").at(0).as_string() == "10.0.0.1/32");
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "add-allowed-source");
+
+        // Opening the route to everybody is said, never implied.
+        std::ignore = client.eag.RemoveAllowedSources("orders", {"10.0.0.1"});
+        BOOST_TEST(lastBody(client.gateway).at("open").as_bool() == false);
+        std::ignore = client.eag.RemoveAllowedSources("orders", {"10.0.0.1"}, true);
+        BOOST_TEST(lastBody(client.gateway).at("open").as_bool() == true);
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "remove-allowed-source");
+
+        std::ignore = client.eag.ListAllowedSources("orders");
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "list-allowed-sources");
+    }
+
+    BOOST_AUTO_TEST_CASE(CopiesARouteWithWhatIsDifferent) {
+        const EagClient client(Test::Answering(R"({"routeId": "orders-v2", "path": "/v2/orders"})"));
+
+        BOOST_TEST(client.eag.CopyRoute("orders", "orders-v2", {.path = "/v2/orders"}).routeId == "orders-v2");
+        auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("routeId").as_string() == "orders");
+        BOOST_TEST(body.at("newRouteId").as_string() == "orders-v2");
+        BOOST_TEST(body.at("path").as_string() == "/v2/orders");
+        BOOST_TEST(!body.contains("methods"));
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "copy-route");
+
+        // Into another namespace a copy may keep its name, which is what leaving it out asks for.
+        std::ignore = client.eag.CopyRoute("orders", "", {.nameSpace = "staging"});
+        body = lastBody(client.gateway).as_object();
+        BOOST_TEST(!body.contains("newRouteId"));
+        BOOST_TEST(body.at("namespace").as_string() == "staging");
+    }
+
+    BOOST_AUTO_TEST_CASE(RenamesAndCountsRoutes) {
+        const EagClient client(Test::Answering(R"({"routeId": "sales", "count": 7})"));
+
+        BOOST_TEST(client.eag.RenameRoute("orders", "sales").routeId == "sales");
+        BOOST_TEST(lastBody(client.gateway).at("newRouteId").as_string() == "sales");
+
+        BOOST_TEST(client.eag.GetRouteCount("orders", std::string(MatchContains)) == 7L);
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "contains");
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "get-route-count");
+
+        std::ignore = client.eag.ListRoutes("/v[0-9]+/", std::string(MatchRegex));
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "regex");
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

@@ -224,12 +224,37 @@ namespace Euclid::CDK::ESM {
         return ToRenameBucketResult(Call("rename-bucket", {{"ern", ern}, {"newName", newName}}));
     }
 
+    CopyBucketResult Esm::CopyBucket(const std::string &ern, const std::string &newName, const bool notify) const {
+        return ToCopyBucketResult(Call("copy-bucket", {{"ern", ern}, {"newName", newName}, {"notify", notify}}));
+    }
+
+    CopyJob Esm::GetCopyJob(const std::string &jobId) const {
+        return ToCopyJob(Call("get-copy-job", {{"jobId", jobId}}));
+    }
+
     SetBucketInternalResult Esm::SetBucketInternal(const std::string &ern, const bool internal) const {
         return ToSetBucketInternalResult(Call("set-bucket-internal", {{"ern", ern}, {"internal", internal}}));
     }
 
     BucketVersioningResult Esm::SetBucketVersioning(const std::string &ern, const bool enabled) const {
-        return ToBucketVersioningResult(Call("set-bucket-versioning", {{"ern", ern}, {"enabled", enabled}}));
+        return SetBucketVersioning(ern, BucketVersioningOptions{.enabled = enabled, .maxVersions = std::nullopt});
+    }
+
+    BucketVersioningResult Esm::SetBucketVersioning(const std::string &ern, const BucketVersioningOptions &options) const {
+
+        if (!options.enabled.has_value() && !options.maxVersions.has_value()) {
+            throw EuclidError("set enabled, maxVersions or both - an unset field stays as it is, and leaving both asks for nothing");
+        }
+        if (options.maxVersions.has_value() && *options.maxVersions < 0) {
+            throw EuclidError("maxVersions has to be 0, which keeps every version, or more");
+        }
+
+        // Each sent only when named: false and 0 are both values here, not omissions.
+        boost::json::object payload{{"ern", ern}};
+        if (options.enabled.has_value()) payload["enabled"] = *options.enabled;
+        if (options.maxVersions.has_value()) payload["maxVersions"] = *options.maxVersions;
+
+        return ToBucketVersioningResult(Call("set-bucket-versioning", payload));
     }
 
     ObjectVersions Esm::ListObjectVersions(const std::string &bucketErn, const std::string &key) const {
@@ -318,8 +343,10 @@ namespace Euclid::CDK::ESM {
         return ToSetBucketPriorityResult(Call("set-bucket-priority", {{"ern", ern}, {"priority", priority}}));
     }
 
-    PurgeBucketResult Esm::PurgeBucket(const std::string &ern, const std::string &prefix, const bool background) const {
-        return ToPurgeBucketResult(Call("purge-bucket", {{"ern", ern}, {"prefix", prefix}, {"async", background}}));
+    PurgeBucketResult Esm::PurgeBucket(const std::string &ern, const std::string &prefix, const bool background, const std::string &matchType) const {
+        boost::json::object payload{{"ern", ern}, {"prefix", prefix}, {"async", background}};
+        if (!matchType.empty()) payload["matchType"] = matchType;
+        return ToPurgeBucketResult(Call("purge-bucket", payload));
     }
 
     EnableEncryptionResult Esm::EnableEncryption(const std::string &bucketErn, const std::string &keyId) const {
@@ -368,10 +395,16 @@ namespace Euclid::CDK::ESM {
         return NumberOf("get-object-count", {{"ern", bucketErn}}, "count");
     }
 
-    long Esm::CountObjects(const std::string &bucketErn, const std::string &prefix, const bool includeDirectories) const {
-        return NumberOf("count-objects",
-                        {{"ern", bucketErn}, {"prefix", prefix}, {"includeDirectories", includeDirectories}},
-                        "count");
+    long Esm::CountObjects(const std::string &bucketErn, const std::string &prefix, const bool includeDirectories,
+                           const std::string &matchType) const {
+        return CountObjectsDetailed(bucketErn, prefix, includeDirectories, matchType).count;
+    }
+
+    ObjectCount Esm::CountObjectsDetailed(const std::string &bucketErn, const std::string &prefix, const bool includeDirectories,
+                                          const std::string &matchType) const {
+        boost::json::object payload{{"ern", bucketErn}, {"prefix", prefix}, {"includeDirectories", includeDirectories}};
+        if (!matchType.empty()) payload["matchType"] = matchType;
+        return ToObjectCount(Call("count-objects", payload));
     }
 
     DeleteVersionResult Esm::DeleteObject(const std::string &ern, const std::string &versionId) const {
@@ -401,7 +434,8 @@ namespace Euclid::CDK::ESM {
     }
 
     TouchObjectResult Esm::TouchObject(const std::string &bucketErn, const TouchObjectOptions &options) const {
-        const boost::json::object payload{{"ern", bucketErn}, {"prefix", options.prefix}, {"async", options.background}};
+        boost::json::object payload{{"ern", bucketErn}, {"prefix", options.prefix}, {"async", options.background}};
+        if (!options.matchType.empty()) payload["matchType"] = options.matchType;
         return ToTouchObjectResult(Call("touch-object", payload));
     }
 

@@ -299,3 +299,49 @@ BOOST_AUTO_TEST_SUITE(EdsTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EdsUpdateTest)
+
+    BOOST_AUTO_TEST_CASE(ChangesOnlyWhatAZoneUpdateNames) {
+        const EdsClient client(Test::Answering(R"({"name": "example.com", "ttl": 60})"));
+
+        BOOST_TEST(client.eds.UpdateZone("example.com", {.ttl = 60}).ttl == 60L);
+        auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("ttl").as_int64() == 60);
+        BOOST_TEST(!body.contains("description"));
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "update-zone");
+
+        // Empty is a value: it clears the description.
+        std::ignore = client.eds.UpdateZone("example.com", {.description = ""});
+        body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("description").as_string() == "");
+        BOOST_TEST(!body.contains("ttl"));
+
+        BOOST_CHECK_THROW(std::ignore = client.eds.UpdateZone("example.com", {}), EuclidError);
+    }
+
+    BOOST_AUTO_TEST_CASE(SwapsOneAddressForAnother) {
+        const EdsClient client(Test::Answering(R"({"name": "www.example.com", "type": "A", "values": ["10.0.0.2"]})"));
+
+        const auto record = client.eds.UpdateRecord("example.com", "www", EDS::TypeA,
+                                                    {.addValues = {"10.0.0.2"}, .removeValues = {"10.0.0.1"}});
+        BOOST_REQUIRE(record.values.size() == 1U);
+
+        const auto body = lastBody(client.gateway).as_object();
+        BOOST_TEST(body.at("addValues").at(0).as_string() == "10.0.0.2");
+        BOOST_TEST(body.at("removeValues").at(0).as_string() == "10.0.0.1");
+        BOOST_TEST(!body.contains("ttl"));
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "update-record");
+    }
+
+    // Zero hands a set back to the zone's TTL, so it is something to change rather than nothing.
+    BOOST_AUTO_TEST_CASE(TakesAZeroTtlAsAChange) {
+        const EdsClient client(Test::Answering(R"({"name": "www.example.com", "type": "A"})"));
+
+        std::ignore = client.eds.UpdateRecord("example.com", "www", EDS::TypeA, {.ttl = 0});
+        BOOST_TEST(lastBody(client.gateway).at("ttl").as_int64() == 0);
+
+        BOOST_CHECK_THROW(std::ignore = client.eds.UpdateRecord("example.com", "www", EDS::TypeA, {}), EuclidError);
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

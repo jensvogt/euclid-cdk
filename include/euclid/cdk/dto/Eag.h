@@ -168,6 +168,16 @@ namespace Euclid::CDK::EAG {
         std::string modified;
 
         /**
+         * @brief The addresses and CIDR networks this route accepts requests from. **Empty is
+         * every address**, not none.
+         *
+         * @par
+         * Judged by the connection's own peer rather than X-Forwarded-For, which is the caller's to
+         * write - so behind another proxy, this is that proxy's address.
+         */
+        std::vector<std::string> allowedSources;
+
+        /**
          * @brief Whether this route writes into a bucket rather than forwarding.
          */
         [[nodiscard]]
@@ -184,6 +194,36 @@ namespace Euclid::CDK::EAG {
          */
         [[nodiscard]]
         bool IsAuthenticated() const;
+    };
+
+    /**
+     * @brief Which addresses one route accepts requests from, and what a call changed about it.
+     */
+    struct EUCLID_CDK_API AllowedSources {
+        std::string routeId;
+
+        /**
+         * @brief The whole list as it now stands, in canonical form: "10.0.0.1/32" reads back as
+         * "10.0.0.1".
+         */
+        std::vector<std::string> allowedSources;
+        long count{};
+
+        /**
+         * @brief Whether the route turns anybody away. False is an empty list, and a route open to
+         * every address.
+         */
+        bool restricted{};
+
+        /**
+         * @brief What Eag::AddAllowedSources() put in - only what was not there already.
+         */
+        std::vector<std::string> added;
+
+        /**
+         * @brief What Eag::RemoveAllowedSources() took out.
+         */
+        std::vector<std::string> removed;
     };
 
     /**
@@ -309,5 +349,11 @@ namespace Euclid::CDK::EAG {
      */
     [[nodiscard]]
     EUCLID_CDK_API ListenersResult ToListenersResult(const boost::json::value &value);
+
+    /**
+     * @brief Reads the answer of the three allowed-source actions.
+     */
+    [[nodiscard]]
+    EUCLID_CDK_API AllowedSources ToAllowedSources(const boost::json::value &value);
 
 }// namespace Euclid::CDK::EAG

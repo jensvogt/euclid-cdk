@@ -266,3 +266,17 @@ BOOST_AUTO_TEST_SUITE(EtsTransportTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EtsMatchTest)
+
+    BOOST_AUTO_TEST_CASE(MatchesServersTheWayAsked) {
+        const EtsClient client(Test::Answering(R"({"servers": []})"));
+
+        std::ignore = client.ets.ListServers("sftp");
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("matchType"));
+
+        std::ignore = client.ets.ListServers("-prod", std::string(MatchEndsWith));
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "endsWith");
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

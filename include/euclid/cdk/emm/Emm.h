@@ -25,6 +25,24 @@ namespace Euclid::CDK::EMM {
     inline constexpr std::string_view Target = "emm";
 
     /**
+     * @brief What decided a setting GetInstances(), GetThreads() or GetLogLevel() reports: the
+     * installation's configuration...
+     */
+    inline constexpr std::string_view SourceConfiguration = "configuration";
+
+    /**
+     * @brief ...the call that overrides it at runtime...
+     */
+    inline constexpr std::string_view SourceSetInstances = "set-instances";
+    inline constexpr std::string_view SourceSetThreads = "set-threads";
+    inline constexpr std::string_view SourceSetLogLevel = "set-log-level";
+
+    /**
+     * @brief ...or, for a thread count nobody has set, the default compiled into the module.
+     */
+    inline constexpr std::string_view SourceModuleDefault = "module default";
+
+    /**
      * @brief The levels SetLogLevel() accepts, as everywhere else in euclid.
      */
     inline constexpr std::string_view LogTrace = "trace";
@@ -167,6 +185,12 @@ namespace Euclid::CDK::EMM {
         [[nodiscard]]
         ModulesResult ListModules() const;
 
+        /**
+         * @brief The version of euclid this installation runs, e.g. "2.6.13" - the manager's own.
+         */
+        [[nodiscard]]
+        std::string GetServerVersion() const;
+
         // -- running ----------------------------------------------------------------------------
 
         /**
@@ -228,6 +252,15 @@ namespace Euclid::CDK::EMM {
         InstanceLimits SetInstances(const std::string &name, const InstanceLimitOptions &options) const;
 
         /**
+         * @brief How many instances a module may run, and whether SetInstances() or the
+         * configuration said so.
+         *
+         * @throws ServiceError 404 if there is no such module.
+         */
+        [[nodiscard]]
+        InstanceSettings GetInstances(const std::string &name) const;
+
+        /**
          * @brief Changes how many worker threads a module's processes run with.
          *
          * @par
@@ -242,6 +275,14 @@ namespace Euclid::CDK::EMM {
          */
         [[nodiscard]]
         ThreadCount SetThreads(const std::string &name, long threads) const;
+
+        /**
+         * @brief How many worker threads a module's processes run with, and what decided it.
+         *
+         * @throws ServiceError 404 if there is no such module.
+         */
+        [[nodiscard]]
+        ThreadSettings GetThreads(const std::string &name) const;
 
         // -- logging ----------------------------------------------------------------------------
 
@@ -266,6 +307,18 @@ namespace Euclid::CDK::EMM {
          */
         [[nodiscard]]
         ModuleLogLevel ResetLogLevel(const std::string &name) const;
+
+        /**
+         * @brief What a module logs at: the level recorded for it, and the one in effect.
+         *
+         * @par
+         * Both, because the recorded one is empty for a module nobody has set one for, and that
+         * does not say what the module is logged at.
+         *
+         * @throws ServiceError 404 if there is no such module.
+         */
+        [[nodiscard]]
+        LogLevelSettings GetLogLevel(const std::string &name) const;
 
         // -- backups ----------------------------------------------------------------------------
 

@@ -545,3 +545,85 @@ BOOST_AUTO_TEST_SUITE(EnsTransportTest)
     }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(EnsTargetTest)
+
+    BOOST_AUTO_TEST_CASE(SubscribesAnAddressWithAFilter) {
+        const EnsClient client(Test::Answering(R"({"ern": "ern:subscription/3", "type": "EMAIL",
+                                                   "targetErn": "ops@example.com", "status": "ACTIVE",
+                                                   "filter": {"severity": "high|critical"}})"));
+
+        const auto result = client.ens.Subscribe(kTopic, "ops@example.com", std::string(COM::Email), {{"severity", "high|critical"}});
+        BOOST_TEST(result.status == std::string(COM::SubscriptionActive));
+        BOOST_TEST(result.filter.at("severity") == "high|critical");
+
+        const auto body = lastBody(client.gateway);
+        BOOST_TEST(body.at("type").as_string() == "EMAIL");
+        BOOST_TEST(body.at("targetErn").as_string() == "ops@example.com");
+        BOOST_TEST(body.at("filter").at("severity").as_string() == "high|critical");
+    }
+
+    // An application subscribing again on start says nothing about a filter, and keeps the one set.
+    BOOST_AUTO_TEST_CASE(SendsNoFilterItWasNotGiven) {
+        const EnsClient client(Test::Answering(R"({"ern": "ern:subscription/1"})"));
+
+        std::ignore = client.ens.Subscribe(kTopic, kQueue);
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("filter"));
+    }
+
+    // Here an empty filter is the instruction to remove one, so it has to travel - and as {}.
+    BOOST_AUTO_TEST_CASE(RemovesAFilterByReplacingItWithNothing) {
+        const EnsClient client(Test::Answering(R"({"ern": "ern:subscription/1", "status": "ACTIVE", "filter": {}})"));
+
+        const auto subscription = client.ens.SetSubscriptionFilter("ern:subscription/1", {});
+        BOOST_TEST(subscription.filter.empty());
+
+        const auto body = lastBody(client.gateway);
+        BOOST_REQUIRE(body.at("filter").is_object());
+        BOOST_TEST(body.at("filter").as_object().empty());
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "set-subscription-filter");
+    }
+
+    BOOST_AUTO_TEST_CASE(SwitchesOneSubscriptionOff) {
+        const EnsClient client(Test::Answering(R"({"ern": "ern:subscription/1", "status": "INACTIVE"})"));
+
+        const auto subscription = client.ens.SetSubscriptionStatus("ern:subscription/1", std::string(COM::SubscriptionInactive));
+        BOOST_TEST(subscription.status == "INACTIVE");
+        BOOST_TEST(lastBody(client.gateway).at("status").as_string() == "INACTIVE");
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "set-subscription-status");
+    }
+
+    BOOST_AUTO_TEST_CASE(ListsWhatWasNotSent) {
+        const EnsClient client(Test::Answering(R"({"total": 2, "emails": [
+                {"emailId": "e-1", "messageId": "m-1", "recipient": "ops@example.com", "status": "PENDING",
+                 "attempts": 2, "lastError": "451 try later", "nextAttemptAt": "2026-12-28T10:00:00Z"},
+                {"emailId": "e-2", "messageId": "m-2", "status": "FAILED", "attempts": 5,
+                 "expireAt": "2027-01-04T10:00:00Z"}]})"));
+
+        const auto emails = client.ens.ListEmails(kTopic, {.limit = 25});
+        BOOST_REQUIRE(emails.size() == 2U);
+        BOOST_TEST(emails[0].attempts == 2L);
+        BOOST_TEST(emails[0].lastError == "451 try later");
+        BOOST_TEST(emails[0].nextAttemptAt == "2026-12-28T10:00:00Z");
+        BOOST_TEST(emails[0].expireAt.empty());
+        BOOST_TEST(emails[1].nextAttemptAt.empty());
+        BOOST_TEST(emails[1].expireAt == "2027-01-04T10:00:00Z");
+
+        const auto body = lastBody(client.gateway);
+        BOOST_TEST(body.at("topicErn").as_string() == kTopic);
+        BOOST_TEST(body.at("limit").as_int64() == 25);
+        BOOST_TEST(std::string(client.gateway.LastRequest()["x-euclid-action"]) == "list-emails");
+    }
+
+    BOOST_AUTO_TEST_CASE(SaysHowAPrefixIsMatchedOnlyWhenAsked) {
+        const EnsClient client(Test::Answering(R"({"total": 0, "topics": []})"));
+
+        std::ignore = client.ens.ListTopics({.prefix = "orders"});
+        BOOST_TEST(!lastBody(client.gateway).as_object().contains("matchType"));
+
+        std::ignore = client.ens.ListTopics({.prefix = "^orders-[0-9]+$", .matchType = std::string(MatchRegex)});
+        BOOST_TEST(lastBody(client.gateway).at("prefix").as_string() == "^orders-[0-9]+$");
+        BOOST_TEST(lastBody(client.gateway).at("matchType").as_string() == "regex");
+    }
+
+BOOST_AUTO_TEST_SUITE_END()

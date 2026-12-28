@@ -212,9 +212,13 @@ namespace Euclid::CDK::ETS {
          * @par
          * A plain list rather than a page: ETS answers with every match and no total, since a
          * deployment has as many transfer servers as it has ports to spare.
+         *
+         * @param prefix    what the server's ID is matched against.
+         * @param matchType how: MatchPrefix, MatchEndsWith, MatchContains or MatchRegex; empty is
+         * MatchPrefix.
          */
         [[nodiscard]]
-        std::vector<TransferServer> ListServers(const std::string &prefix = {}) const;
+        std::vector<TransferServer> ListServers(const std::string &prefix = {}, const std::string &matchType = {}) const;
 
         /**
          * @brief One transfer server, by its ID, with the state it is observed in.

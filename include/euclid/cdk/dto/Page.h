@@ -4,6 +4,7 @@
 
 // C++ includes
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Boost includes
@@ -26,6 +27,22 @@
 namespace Euclid::CDK {
 
     /**
+     * @brief How a listing's prefix is matched - what ListOptions::matchType takes.
+     *
+     * @par
+     * MatchPrefix is what an empty match type means, and all there was before the field existed.
+     * Every type but MatchRegex takes the text literally, so a search for "a.b" does not also find
+     * "aXb". An expression that is not one is refused with HTTP 400 rather than answered with an
+     * empty page, which would read as "no match".
+     */
+    inline constexpr std::string_view MatchPrefix = "prefix";
+    inline constexpr std::string_view MatchEndsWith = "endsWith";
+    inline constexpr std::string_view MatchContains = "contains";
+    inline constexpr std::string_view MatchRegex = "regex";
+
+    struct ListOptions;
+
+    /**
      * @brief How a listing is paged and ordered.
      *
      * @par
@@ -38,16 +55,22 @@ namespace Euclid::CDK {
         long pageIndex{0};
         std::string sortColumn;
         std::string sortDirection{"asc"};
+
+        /**
+         * @brief The same page of a listing that can also be narrowed, narrowed by nothing - so
+         * PageOptions go on working where a listing has since learned to search.
+         */
+        operator ListOptions() const;// NOLINT(google-explicit-constructor)
     };
 
     /**
-     * @brief The same, for the listings that also narrow by prefix.
+     * @brief The same, for the listings that also narrow by name.
      *
      * @par
      * A separate struct rather than one built on PageOptions, so that a caller can keep writing
      * @code {.prefix = "j", .pageSize = 25} @endcode - a designated initializer cannot name a field
-     * a base class holds. The listings that page messages take PageOptions, because the server has
-     * nothing to match a message against.
+     * a base class holds. A listing that takes PageOptions is one the server has nothing to match
+     * against.
      */
     struct EUCLID_CDK_API ListOptions {
         std::string prefix;
@@ -55,6 +78,12 @@ namespace Euclid::CDK {
         long pageIndex{0};
         std::string sortColumn;
         std::string sortDirection{"asc"};
+
+        /**
+         * @brief How prefix is matched: MatchPrefix, MatchEndsWith, MatchContains or MatchRegex.
+         * Empty is MatchPrefix.
+         */
+        std::string matchType;
     };
 
     /**
@@ -69,7 +98,7 @@ namespace Euclid::CDK {
     EUCLID_CDK_API boost::json::object PagePayload(const PageOptions &options, const std::string &defaultSortColumn);
 
     /**
-     * @brief The same, plus the prefix a listing is narrowed by.
+     * @brief The same, plus what a listing is narrowed by and how that is matched.
      */
     [[nodiscard]]
     EUCLID_CDK_API boost::json::object ListPayload(const ListOptions &options, const std::string &defaultSortColumn);

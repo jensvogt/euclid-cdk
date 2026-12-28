@@ -10,6 +10,19 @@
 
 namespace Euclid::CDK::EDS {
 
+    namespace {
+
+        /**
+         * @brief A JSON array of strings, for the payload fields that take a list.
+         */
+        boost::json::array stringsOf(const std::vector<std::string> &values) {
+            boost::json::array array;
+            for (const auto &value: values) array.emplace_back(value);
+            return array;
+        }
+
+    }// namespace
+
     Eds::Eds(const EAM::Session &session) : ModuleClient(session, std::string(EDS::Target)) {}
 
     Zone Eds::CreateZone(const std::string &name, const long ttl, const std::string &description) const {
@@ -33,6 +46,19 @@ namespace Euclid::CDK::EDS {
         return ToPage<Zone>(Call("list-zones", payload), "zones", ToZone);
     }
 
+    Zone Eds::UpdateZone(const std::string &name, const UpdateZoneOptions &options) const {
+
+        if (!options.ttl.has_value() && !options.description.has_value()) {
+            throw EuclidError("set ttl, description or both - an unset field stays as it is, and leaving both asks for nothing");
+        }
+
+        boost::json::object payload{{"name", name}};
+        if (options.ttl.has_value()) payload["ttl"] = *options.ttl;
+        if (options.description.has_value()) payload["description"] = *options.description;
+
+        return ToZone(Call("update-zone", payload));
+    }
+
     long Eds::DeleteZone(const std::string &name) const {
         return Json::Number(Call("delete-zone", {{"name", name}}), "deletedRecords");
     }
@@ -49,19 +75,30 @@ namespace Euclid::CDK::EDS {
                               "what removes one");
         }
 
-        boost::json::array array;
-        for (const auto &value: values) {
-            array.emplace_back(value);
-        }
-
         const boost::json::object payload{
                 {"zone", zone},
                 {"name", name},
                 {"type", type},
                 {"ttl", ttl},
-                {"values", array},
+                {"values", stringsOf(values)},
         };
         return ToRecord(Call("put-record", payload));
+    }
+
+    Record Eds::UpdateRecord(const std::string &zone, const std::string &name, const std::string_view type,
+                             const UpdateRecordOptions &options) const {
+
+        if (!options.ttl.has_value() && options.addValues.empty() && options.removeValues.empty()) {
+            throw EuclidError("set ttl, addValues, removeValues or a combination - leaving all three asks for nothing");
+        }
+
+        boost::json::object payload{{"zone", zone}, {"name", name}, {"type", type}};
+        // Sent only when named: 0 is a value here - it hands the set back to the zone's TTL.
+        if (options.ttl.has_value()) payload["ttl"] = *options.ttl;
+        if (!options.addValues.empty()) payload["addValues"] = stringsOf(options.addValues);
+        if (!options.removeValues.empty()) payload["removeValues"] = stringsOf(options.removeValues);
+
+        return ToRecord(Call("update-record", payload));
     }
 
     Page<Record> Eds::ListRecords(const std::string &zone, const ListRecordsOptions &options) const {
