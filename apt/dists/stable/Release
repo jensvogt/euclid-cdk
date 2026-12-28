@@ -1,24 +1,24 @@
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Wed, 09 Dec 2026 21:18:04 +0000
+Date: Mon, 28 Dec 2026 18:01:48 +0000
 Description: The C++ SDK for a euclid server
 Label: euclid-cdk
 Origin: euclid
 Suite: stable
 MD5Sum:
- 795e4bd4ba918c7774cc8c9884cbebbd              185 Release
- 79b4b6412481c30c9387471f263fbeeb             3000 main/binary-amd64/Packages
- 0c93839808d223b302a5138b2af6b0b6             1102 main/binary-amd64/Packages.gz
+ 6b3699b16ff9fba8190f18112e4699a1              185 Release
+ dde757d019f7966f195131b7cc6b3fa2             3750 main/binary-amd64/Packages
+ 4a53909c3e726b6988e073a004dfbe74             1294 main/binary-amd64/Packages.gz
 SHA1:
- 29f1d4b3947a4fa6ff89bad12aab38a70875e35b              185 Release
- 342cc6c3e474571b2c08801f1f0138fef97470d9             3000 main/binary-amd64/Packages
- 2e286b914adf3fa3086ce009c040b9bc47d33369             1102 main/binary-amd64/Packages.gz
+ 5514cd36c5d9f1f0d7b28ba2feb3b5195f497976              185 Release
+ f003055927768d172e75cf22fc0ddfc047e33ac8             3750 main/binary-amd64/Packages
+ 3f2e10fe4e3ddeeed54a345730cf2228cd4c3002             1294 main/binary-amd64/Packages.gz
 SHA256:
- d2e5f6ee75658113a77e5cba00244704dcda548908276855bfa8d23ab06be4fe              185 Release
- 87c33e3be1c2e613ac85c96d2ba20fe92a62c6b51e742aeea78d35481acfb68c             3000 main/binary-amd64/Packages
- 6376b0c0f7cfdfcb613660b20882654a6183b94782b279f3e3708654154c2347             1102 main/binary-amd64/Packages.gz
+ dc298ea8d751fa6991e0ce941111ea9f81d0a16b4b5f6d724e062bc0d7277c86              185 Release
+ c22e098d1780381553dd1201a79c1d1be6d8f659165689ecfdc47381db6e7e2d             3750 main/binary-amd64/Packages
+ f302cdc4d25c7e28fab220d8cbbbaf3a093fad08196fe5c290c55d9313181073             1294 main/binary-amd64/Packages.gz
 SHA512:
- b94c5bb1a917bbc990de2318cbec632512cf23b38a22c42efd339b850c0ba0028e03286048103e3c4215a8213be1b0efcba733e717e905c8b14f2a175c0dc292              185 Release
- 3eb758dbc74ca420c058fabd19333ca149109a3125410a4585c981a11c849c726f0b715ec4d748613f6d4b84789adc2f2714dad3f5a45c3ea507b464eef6f6bf             3000 main/binary-amd64/Packages
- e317a433b1f11b26415ff5babdc259be0ccd0cef7cc86e31d8d5dce3a34b24b9c48f074cd67fd4b988a908bf53a09b026975b07011e1c369a41915ee4a53c313             1102 main/binary-amd64/Packages.gz
+ 637f489625034a92e69a7c59aa1b0232b7cafbbe08b6f7dfe741c978f2ff275a0cb6cc5c211152375ff0177583b13b3596a4bc31222574dbce5ca273b4355844              185 Release
+ cc606e75ba029bbc6aea5f89d2a4a0e48953667bdd11ea93e8db5b618d1ac43741e48e30e69d4e0d1ba9045d88434fd66bf1c37a3f35126c8f482cc137a4bacb             3750 main/binary-amd64/Packages
+ 64d750e15e35af54d6f5c1493b43b4ef24df2875b0792cbc2fcb9192900ed60aa489d772b38c17c39b6fd94e8f3f1c40dc2403f4e0d7a168494ad9650772ef88             1294 main/binary-amd64/Packages.gz

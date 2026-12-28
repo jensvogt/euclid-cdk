@@ -74,3 +74,22 @@ Description: C++ SDK for a euclid server: headers, shared and static libraries, 
 License: Apache-2.0
 Vendor: Jens Vogt
 
+Package: euclid-cdk
+Architecture: amd64
+Version: 0.19.0
+Priority: optional
+Section: default
+Maintainer: Jens Vogt <jensvogt47@gmail.com>
+Installed-Size: 23575
+Depends: libstdc++6
+Filename: pool/main/e/euclid-cdk/euclid-cdk-0.19.0-amd64.deb
+Size: 6322930
+MD5sum: 5dcc3fa16cf2fc1523f284ddc24cc9a1
+SHA1: e2bf917da28e19f34447fa3e64c18458696f3f0a
+SHA256: 48d2acbb6434ddf4e2d15c6f97226bdb37edbf926df69e72a15478cf577fb9ef
+SHA512: 86b98f34314731923800c0c2b2cfeb5ac4180b419f0cdef6ba3a478341b5558df151ed5a1745e2366c97a52a5416f66884befb8ca0fc7c15cce1d1a5954756c5
+Homepage: https://github.com/jensvogt/euclid-cdk
+Description: C++ SDK for a euclid server: headers, shared and static libraries, and the CMake package config.
+License: Apache-2.0
+Vendor: Jens Vogt
+
